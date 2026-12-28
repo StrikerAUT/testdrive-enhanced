@@ -81,6 +81,7 @@ int run_game(void)
         }
 
         if (DSW(DS_g_tooSlow) != 0) return 0;
+        flow_song_stop(); /* Stop Amiga gas station music */
         DSW(DS_g_stage)++;
     }
     if (r != 0) {                                         /* -1: Esc or demo timeout */

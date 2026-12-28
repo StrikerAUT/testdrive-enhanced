@@ -21,6 +21,7 @@
  * was presented (VRAM compared against a snapshot taken at that moment).
  */
 #include "enhanced.h"
+#include "../amiga/ahost.h"
 #include "enh_amiga_dash.h"
 #include "../amiga_opts.h"
 #include "../amiga/abridge.h"
@@ -1898,6 +1899,7 @@ void enh_crash_sequence(void)
     int fr = host_frame_rate();
     host_set_frame_rate(8);
     ncracks = 0;
+    ahost_play_crash_sound();
     for (u16 set = 0; set < 7; set++) {
         host_frame_begin();
         u16 bx = DSW((u16)(DS_crack_ptrs + (set << 1)));
