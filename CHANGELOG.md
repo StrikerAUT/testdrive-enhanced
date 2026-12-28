@@ -7,6 +7,7 @@
   Amiga disk the DOS ending is shown as before.
 - Amiga projection: the road at the bottom of the window is where the car is. It was 7 road units ahead of it, so
   in bends the picture didn't match the steering and the car seemed to answer late or not at all.
+- No strip of the EGA picture beside "Pulling into the gas station..." any more.
 - Developer aid: `TD_ENH_ENDING=1` goes from the first drive straight to the ending (no score is kept).
 
 ## v1.1.0
