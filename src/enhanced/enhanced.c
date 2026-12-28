@@ -381,13 +381,24 @@ static double width_of(u8 code) { return (0x140 + 0x40 * (code & 15)) / (double)
 static double width_at(u16 p) { return amiga_road_width(p); }
 
 /* AMIGA projection (drive_scene.md §4.3, the road walker 0x1E314): each row is 1/0.910 times as deep as the
- * one before (row_scale_step, 0xE8F5), the heading turns by curve/8 degrees per row up to +-90 degrees, the road
- * centre moves by sin(heading) * 80 * scale px per row, and the slope gathers pitch * (0.28 - scale / 4) per
- * row, clamped by the row's slope_clamp (D:0B38), lifting the road by slope * scale / 4 px. In this renderer's
- * terms a scale s is the depth 24.3 / s (the Amiga's road at s = 1 is 448 px half-wide and 89 px below its
- * horizon, this one's 10125 / Z and 2160 / Z), so a row moves 12.96 sin(heading) X units sideways and
- * 0.03375 * slope Y units up. */
-#define AMIGA_Z0      24.3
+ * one before (row_scale_step, 0xE8F5), the road centre moves by sin(heading) * 80 * scale px per row, and the
+ * slope gathers pitch * (0.28 - scale / 4) per row, clamped by the row's slope_clamp (D:0B38), lifting the road
+ * by slope * scale / 4 px. In this renderer's terms a scale s is the depth 24.3 / s (the Amiga's road at s = 1 is
+ * 448 px half-wide and 89 px below its horizon, this one's 10125 / Z and 2160 / Z), so a row moves
+ * 12.96 sin(heading) X units sideways and 0.03375 * slope Y units up.
+ *
+ * The Amiga starts at scale 1, 43 px below its dashboard's top edge: its first 6 to 7 rows are never seen, and
+ * the road at the bottom of the window is that far ahead of the car. Its own simulation goes with that; the DOS
+ * simulation, which steers the car here, does not: the road in the window left the car's place in a bend, and the
+ * car seemed to answer the wheel late or not at all. So here
+ *   - the walk starts at AMIGA_SKIP rows' depth: the road at the bottom of the window is where the car is;
+ *   - the view heading (the car's angle to the road, which the Amiga doesn't draw) turns the picture about the
+ *     car as in walk_road: 2 sin(heading) X units per unit of depth;
+ *   - the bend turns by curve/4 degrees per row, as the DOS road, not curve/8: this makes up for the rows left
+ *     out, in which the Amiga's road has already turned when it comes into view. */
+#define AMIGA_ZSCALE  24.3                    /* the depth of scale 1 */
+#define AMIGA_Z0      45.0                    /* the car's depth: 118 px down, just under the window (117) */
+#define AMIGA_SKIP    6                       /* the Amiga's rows nearer than that */
 #define AMIGA_ZSTEP   (65536.0 / 0xE8F5)
 #define AMIGA_ZMAX    3200.0                  /* past the full haze: the rows after it are not walked */
 static const u8 AMIGA_SLOPE_CLAMP[16] = { 0, 0, 1, 1, 2, 2, 3, 5, 8, 10, 15, 20, 25, 30, 35, 40 };
@@ -400,26 +411,31 @@ static void walk_road_amiga(void)
     u8 phase = (u8)(DSB(DS_road_anim_counter) + pos_carry);
     u8 b1 = road_rec(base_pos, &e0);
     double wr = amiga.wide_roads ? width_at(base_pos) : 1.0;
-    /* the first row's own curve and pitch fade out as the car moves through its unit, as in walk_road */
-    double head = sm_head / 256.0 - frac * (s8)REC(b1, 1) / 8.0;
-    double slope = 0;
-    rows[0] = (Row){ .Z = amiga_depth(-frac), .X = sm_carx, .Y = -12.0, .wr = wr };
+    double view = sm_head / 256.0;
+    if (view < -75.0) view = -75.0;
+    if (view > 75.0) view = 75.0;
+    double turn = 2.0 * sin(view * M_PI / 180.0), z_car = depth_of(0);
+    /* the first row's own curve fades out as the car moves through its unit, as in walk_road */
+    double head = -frac * (s8)REC(b1, 1) / 4.0;
+    double slope = 0, bend = 0;
+    double z0 = amiga_depth(-frac);
+    rows[0] = (Row){ .Z = z0, .X = sm_carx + turn * (z0 - z_car), .Y = -12.0, .wr = wr };
     project(&rows[0]);
     nrows = NROWS;
     for (int i = 1; i <= NROWS; i++) {
         u8 b = road_rec((u16)(base_pos + i - 1), &ended);
         Row *r = &rows[i], *p = &rows[i - 1];
-        double t = i - frac, sc = 1.0 / pow(AMIGA_ZSTEP, t < 0 ? 0 : t);
-        head += (s8)REC(b, 1) / 8.0;
+        r->Z = amiga_depth(i - frac);
+        head += (s8)REC(b, 1) / 4.0;
         if (head < -90.0) head = -90.0;
         if (head > 90.0) head = 90.0;
-        slope += (s8)REC(b, 2) * (0.28125 - sc / 4.0);
-        double clamp = i < 16 ? AMIGA_SLOPE_CLAMP[i] : 40.0;
+        slope += (s8)REC(b, 2) * (0.28125 - AMIGA_ZSCALE / r->Z / 4.0);
+        double clamp = i + AMIGA_SKIP < 16 ? AMIGA_SLOPE_CLAMP[i + AMIGA_SKIP] : 40.0;
         if (slope < -clamp) slope = -clamp;
         if (slope > clamp) slope = clamp;
-        r->X = p->X + 12.96 * sin(head * M_PI / 180.0);
+        bend += 12.96 * sin(head * M_PI / 180.0);
+        r->X = sm_carx + turn * (r->Z - z_car) + bend;
         r->Y = p->Y + 0.03375 * slope;
-        r->Z = amiga_depth(t);
         r->obj = REC(b, 3);
         r->cnt = (u8)(phase + i - 1);
         if (amiga.wide_roads && REC(b, 0) != 0xFF) wr = width_of(REC(b, 0));

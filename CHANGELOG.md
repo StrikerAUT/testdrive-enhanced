@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- Amiga ending: with the Amiga menu or dashboards on, the dealership and the note after the last stage are the
+  Amiga's, seen from the Amiga cockpit of the car driven, instead of the EGA pictures. Without the files on the
+  Amiga disk the DOS ending is shown as before.
+- Amiga projection: the road at the bottom of the window is where the car is. It was 7 road units ahead of it, so
+  in bends the picture didn't match the steering and the car seemed to answer late or not at all.
+- Developer aid: `TD_ENH_ENDING=1` goes from the first drive straight to the ending (no score is kept).
+
 ## v1.1.0
 
 - Launcher (`Test Drive Enhanced.exe`): the version (PC or Amiga), the game folders and the options, with menus

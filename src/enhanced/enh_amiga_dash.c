@@ -24,7 +24,7 @@
 #define M_PI 3.14159265358979323846
 #endif
 
-#define DASH_TOP 117                        /* 0x75: the palette split, the dash below */
+#define DASH_TOP AMIGA_DASH_TOP             /* 0x75: the palette split, the dash below */
 #define CAR(o)   ((u16)(0x268F + (o)))       /* the DOS car record */
 
 static bool active;
@@ -41,6 +41,12 @@ static u16 rw(u32 o) { return o + 1 < rec_len ? (u16)(rec[o] << 8 | rec[o + 1]) 
 static u8 rb(u32 o) { return o < rec_len ? rec[o] : 0; }
 
 bool amiga_dash_active(void) { return active; }
+const u16 *amiga_dash_palette(void) { return active ? pic->palette : NULL; }
+const AmigaImage *amiga_dash_part(int i)
+{
+    const AmigaImage *const parts[AMIGA_DASH_PARTS] = { hood, roof, post, mirr };
+    return active && i >= 0 && i < AMIGA_DASH_PARTS ? parts[i] : NULL;
+}
 
 /* The Amiga car file ("cars/P911t") of the DOS car being driven: CARS.TXT names "p911t", "counta". */
 static const char *car_file(void)

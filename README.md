@@ -155,9 +155,9 @@ are in `licenses/amiga-topaz/`.
 
 https://buymeacoffee.com/krzysztofkania
 
-### Optional crash sound (Amiga mode)
+### Optional crash sound (PC and Amiga mode)
 
-The enhanced Amiga crash animation supports an optional WAV sound effect.
+The enhanced crash animation supports an optional WAV sound effect.
 
 To enable it:
 1. Obtain a WAV sound effect that you are legally allowed to use.
