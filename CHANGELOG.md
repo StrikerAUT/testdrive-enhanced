@@ -11,6 +11,8 @@
 - Amiga dashboards: the top row of the dash no longer shows as a stray line.
 - No strip of the EGA picture beside "Pulling into the gas station..." any more.
 - Developer aid: `TD_ENH_ENDING=1` goes from the first drive straight to the ending (no score is kept).
+- Optional crash sound: `assets/crash.wav`, if present, is played with the windscreen crash (not included).
+- Amiga petrol station: its music stops when the next stage begins.
 
 ## v1.2.0
 

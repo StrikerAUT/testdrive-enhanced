@@ -9,6 +9,7 @@
 
 bool ahost_init(int window_scale);
 void ahost_shutdown(void);
+void ahost_play_crash_sound(void);
 
 /* ---- The vertical blank. Each 1/60 s tick calls the servers in exec's order (higher priority first; the
  * game's are Song 0x20, Sfx 0x1E, Ticks -0x50), then renders 1/60 s of audio. The ticks run from
