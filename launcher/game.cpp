@@ -105,6 +105,7 @@ bool LaunchGame(const GameOptions& o, wxString& error) {
                                "--frame-rate", wxString::Format("%d", o.frameRate)};
     if (o.fullscreen) args.push_back("--fullscreen");
     if (o.biosKeys) args.push_back("--bios-keys");
+    if (!o.siren) args.push_back("--no-siren");
     if (!o.keys.empty()) args.insert(args.end(), {"--keys", o.keys});
     if (!o.amiga.empty()) args.insert(args.end(), {"--amiga", o.amiga, "--amiga-disk", o.amigaDisk});
 

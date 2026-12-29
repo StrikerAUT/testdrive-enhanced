@@ -1018,7 +1018,7 @@ static Label sim_object_cleanup(Reg *r)
         if (passed) {                                      /* 0x460B */
             DSW(r->bx) = 0;
             if (DSB(DS_cop_state) != 0) {                  /* was 7: start the chase */
-                r->dx = (u16)(r->ax - (amiga.cops ? 0x1E : 0xA));   /* AMIGA cops: 30 units behind */
+                r->dx = (u16)(r->ax - (amiga.cops ? 20 : 0xA));   /* AMIGA cops: ENH: 20 units behind, not 30: in the mirror at once */
                 r->si = DS_samedir_list;
                 r->cx = setlo(r->cx, 0);
                 if (LO(r->cx) != DSB(DS_samedir_count)) {
@@ -1043,8 +1043,10 @@ static Label sim_object_cleanup(Reg *r)
             r->si = DSW(DS_speed_limit_idx);
             r->cx = DSW(DS_trap_speed_table + r->si);
             if (sim_amiga_rules()) r->cx = sim_amiga_trap_speed(r->cx);   /* AMIGA cops, signs */
-            if (!(r->cx > DSW(DS_speed)))                  /* ja */
+            if (!(r->cx > DSW(DS_speed))) {                /* ja */
+                sim_radar_measure(DSB(DS_cop_state) != 7); /* ENH: the speed on the ticket */
                 DSB(DS_cop_state) = 7;
+            }
         }
     }
 

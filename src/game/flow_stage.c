@@ -9,6 +9,7 @@
 #include "../keybind.h"
 #include "sim_amiga.h"
 #include "../enhanced/enhanced.h"
+#include "../enhanced/siren.h"
 #include "../enhanced/enh_amiga_ending.h"
 #include "../platform/gfx.h"
 #include "../platform/input.h"
@@ -285,6 +286,7 @@ int run_stage(void)
         draw_buffer_overlays();
         present_road_buffer();
         enh_frame();
+        siren_update();                                   /* ENH: the police car's siren */
         draw_dashboard_dynamic();
         enh_gear_box();
         rand8();

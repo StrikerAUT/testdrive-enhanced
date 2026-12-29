@@ -6,6 +6,9 @@
   sedan drive in the traffic both ways, in turn with the EGA ones, always from the most detailed picture. In the
   mirror a car keeps the look it had on the road. The Amiga's sports car, empty in the original, has a driver, and comes
   in yellow as well as red. The Amiga's police car takes turns with the EGA one from chase to chase.
+- The police car has a siren, louder the closer it is (**Options > Police siren** in the launcher, `--no-siren`).
+- The speeding ticket shows the speed the radar measured.
+- Amiga cops: the police car starts 20 road units behind instead of the Amiga's 30, so it is in the mirror at once.
 - Amiga ending: with the Amiga menu or dashboards on, the dealership and the note after the last stage are the
   Amiga's, seen from the Amiga cockpit of the car driven, instead of the EGA pictures. Without the files on the
   Amiga disk the DOS ending is shown as before.

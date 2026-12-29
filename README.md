@@ -73,6 +73,7 @@ Or `make run GAME_DIR=Game SCALE=3`.
 | `--frame-rate FPS` | Drawing rate while driving (default 60, `0` = unpaced) |
 | `--sprite-detail max\|auto` | Sprite sizes: `max` (default) the most detailed sprite everywhere, `auto` chosen by distance |
 | `--bios-keys` | Original keyboard behaviour for driving: keys act only through key repeat (see below) |
+| `--no-siren` | No police siren, like the original (by default the police car sounds one while it chases you) |
 | `--fullscreen` | Start in full screen |
 | `--keys NAME=CODE,...` | Key bindings while driving (the launcher's Game settings > Key bindings; names in `src/keybind.c`) |
 | `--amiga LIST` | Amiga features: `all`, or any of `intro,menu,dashboards,music,projection,sky,cliffs,traffic,vehicles,cops,wide-roads,signs` |
@@ -155,6 +156,16 @@ are in `licenses/amiga-topaz/`.
 ## Support
 
 https://buymeacoffee.com/krzysztofkania
+
+### Police
+
+The police car sounds a siren while it chases you: it wails while it follows, yelps while it pulls you over, and is
+louder the closer it is. The original has none on either machine; the game generates the sound itself. Turn it off
+with **Game settings > Options > Police siren** in the launcher or `--no-siren`. The speeding ticket shows the speed
+the radar measured.
+
+With the Amiga cops (`--amiga cops`) the police car keeps the Amiga's speed but starts 20 road units behind you
+instead of 30, so it shows in the mirror at once.
 
 ### Optional crash sound (PC and Amiga mode)
 

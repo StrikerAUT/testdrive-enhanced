@@ -213,6 +213,7 @@ LauncherFrame::LauncherFrame()
         wxMax(MIN_SCALE, wxMin(MAX_SCALE, settings::GetInt(SECTION, "Scale", DEFAULT_SCALE))) - MIN_SCALE);
     fullscreen_->SetValue(settings::GetInt(SECTION, "Fullscreen", 0) != 0);
     biosKeys_->SetValue(settings::GetInt(SECTION, "BiosKeys", 0) != 0);
+    siren_->SetValue(settings::GetInt(SECTION, "Siren", 1) != 0);
     pcVehicles_->SetValue(settings::GetInt(SECTION, "PcVehicles", 0) != 0);
     for (int i = 0; i < AMIGA_FEATURE_COUNT; ++i)
         features_[i]->SetValue(settings::GetInt(SECTION, AMIGA_FEATURES[i].setting, 1) != 0);
@@ -319,8 +320,13 @@ wxWindow* LauncherFrame::CreateOptionsPage(wxWindow* parent) {
     biosKeys_->SetToolTip("Driving keys act only through the keyboard's key repeat, exactly like the original. "
                           "When off, keys act for as long as they are held.");
 
+    siren_ = new wxCheckBox(page, wxID_ANY, "Police &siren");
+    siren_->SetToolTip("The police car sounds its siren while it chases you, louder the closer it is. The original has "
+                       "none, on the PC or the Amiga.");
+
     auto* all = new wxBoxSizer(wxVERTICAL);  // one section, so no heading
     all->Add(biosKeys_, 0, wxLEFT | wxRIGHT | wxTOP, margin);
+    all->Add(siren_, 0, wxLEFT | wxRIGHT | wxTOP, margin);
     all->Add(CreatePageButtons(page, nullptr, "settings"), 0, wxEXPAND | wxALL, margin);
     page->SetSizer(all);
     return page;
@@ -658,6 +664,7 @@ void LauncherFrame::Play() {
     options.scale = scale_->GetSelection() + MIN_SCALE;
     options.fullscreen = fullscreen_->GetValue();
     options.biosKeys = biosKeys_->GetValue();
+    options.siren = siren_->GetValue();
     options.resScale = look_.resScale;
     options.spriteMax = look_.spriteMax;
     options.frameRate = look_.frameRate;
@@ -684,6 +691,7 @@ void LauncherFrame::Save() {
     settings::SetInt(SECTION, "Scale", scale_->GetSelection() + MIN_SCALE);
     settings::SetInt(SECTION, "Fullscreen", fullscreen_->GetValue() ? 1 : 0);
     settings::SetInt(SECTION, "BiosKeys", biosKeys_->GetValue() ? 1 : 0);
+    settings::SetInt(SECTION, "Siren", siren_->GetValue() ? 1 : 0);
     settings::SetInt(SECTION, "PcVehicles", pcVehicles_->GetValue() ? 1 : 0);
     for (int i = 0; i < AMIGA_FEATURE_COUNT; ++i)
         settings::SetInt(SECTION, AMIGA_FEATURES[i].setting, features_[i]->GetValue() ? 1 : 0);

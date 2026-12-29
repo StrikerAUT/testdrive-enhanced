@@ -4,6 +4,7 @@
  * scene_draw.c, cockpit: scene_cockpit.c. */
 #include <string.h>
 #include "scene.h"
+#include "sim_amiga.h"
 #include "../host.h"
 #include "../platform/input.h"
 
@@ -104,13 +105,43 @@ void present_road_buffer(void)
     blit_copy_clip_own(scene_ds_far(DS_road_buf_sprite));
 }
 
+/* ENH: the speed the radar measured, on the ticket's empty line (in the original it stays empty): the number in the
+ * black of the handwriting, "MPH" in the form's blue. */
+static void ticket_speed(void)
+{
+    enum { X0 = 82, Y0 = 69 };
+    static const u8 DIGITS[10][7] = {
+        { 6, 9, 9, 9, 9, 9, 6 }, { 2, 6, 2, 2, 2, 2, 7 }, { 6, 9, 1, 2, 4, 8, 15 }, { 14, 1, 1, 6, 1, 1, 14 },
+        { 1, 3, 5, 9, 15, 1, 1 }, { 15, 8, 14, 1, 1, 9, 6 }, { 6, 8, 8, 14, 9, 9, 6 }, { 15, 1, 1, 2, 2, 4, 4 },
+        { 6, 9, 9, 6, 9, 9, 6 }, { 6, 9, 9, 7, 1, 1, 6 },
+    };
+    static const char *const MPH[5] = { "#   # ##  # #", "## ## # # # #", "# # # ##  ###", "#   # #   # #", "#   # #   # #" };
+    u16 v = sim_radar_mph();
+    int d[3] = { v / 100 % 10, v / 10 % 10, v % 10 };
+    for (int y = 0; y < 7; y++) {
+        u32 black = 0, blue = 0;                           /* bit 31: X0 */
+        for (int i = v >= 100 ? 0 : 1; i < 3; i++) black |= (u32)DIGITS[d[i]][y] << (28 - 5 * i);
+        for (int i = 0; y >= 2 && MPH[y - 2][i]; i++)
+            if (MPH[y - 2][i] == '#') blue |= 0x80000000u >> (16 + i);
+        for (int i = 0; i < 32; i++) {
+            u32 m = 0x80000000u >> i;
+            if (!((black | blue) & m)) continue;
+            u16 di = (u16)(scene_rowtab((u16)(2 * (Y0 + y))) + (X0 + i) / 8);
+            for (int k = 0; k < 3; k++)                    /* the buffer has 3 planes: black clears all, blue the first */
+                if ((black & m) || k == 0) *mp(scene_cur_plane(k), di) &= (u8)~(0x80 >> ((X0 + i) & 7));
+        }
+    }
+}
+
 /* 0x349D draw_buffer_overlays — §4.8 */
 void draw_buffer_overlays(void)
 {
     select_road_buffer();
     blit_and_own(scene_ds_far(DS_spr_mirr));                            /* CAR mirr (DS:13BB) */
-    if (DSB(DS_cop_state) == 6 && DSB(DS_cop_timer) == 0)
+    if (DSB(DS_cop_state) == 6 && DSB(DS_cop_timer) == 0) {
         blit_copy_own(scene_ds_far(DS_spr_tick));                       /* XROADA tick (DS:103F) */
+        ticket_speed();
+    }
     if (DSB(DS_g_stageEvent) != 2) return;
     if (DSW(DS_g_stage) != 4) {
         gfx_set_text_colours(3, 0);

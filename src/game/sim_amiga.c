@@ -112,6 +112,15 @@ u16 sim_amiga_trap_speed(u16 dos_trap)
     return dos_trap;
 }
 
+/* The fastest the car was in the radar trap (mph), for the ticket. */
+static u16 radar_mph;
+void sim_radar_measure(bool first)
+{
+    u16 v = DSW(DS_g_carSpeedFixed) >> 8;
+    if (first || v > radar_mph) radar_mph = v;
+}
+u16 sim_radar_mph(void) { return radar_mph; }
+
 /* The police car's speed when the chase starts: Amiga 108 + 4 mph per stage, constant (radar_zone). */
 u16 sim_amiga_cop_speed(void) { return (u16)(108 + 4 * DSW(DS_g_stage)); }
 
