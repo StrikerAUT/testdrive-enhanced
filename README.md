@@ -4,7 +4,7 @@ An enhanced version of the EGA *Test Drive* (1987) by Accolade / Distinctive Sof
 SDL3. The game itself is the faithful C reimplementation from
 [test-drive-sdl3](https://github.com/kylofon/test-drive-sdl3) Parts of the Amiga release can be mixed in through the launcher. It is not an emulator - the original data is not redistributed, and you need to get it yourself.
 
-## This fork: StrikerAUT build 4
+## This fork: StrikerAUT build 5
 
 Based on [kylofon's Test Drive Enhanced](https://github.com/kylofon/testdrive-enhanced) 1.2.0. Download it from
 [this fork's releases](https://github.com/StrikerAUT/testdrive-enhanced/releases). It adds, among other things
@@ -15,7 +15,7 @@ Based on [kylofon's Test Drive Enhanced](https://github.com/kylofon/testdrive-en
 * A Jeep Cherokee XJ in the traffic, drawn by StrikerAUT.
 * The Amiga's engine sound while driving, instead of the PC speaker's.
 * The Amiga's high-score table and name entry, with the back of your car, and a button to reset the high scores.
-* More pull for the Corvette in first and fourth gear.
+* A Corvette that revs up to 8200 rpm and pulls harder in fourth gear.
 * A dented bonnet in the car's colour after a crash, and a fall down the hillside before the windscreen breaks.
 * The Amiga's ending, and an Amiga projection you can drive with.
 
@@ -147,7 +147,7 @@ features** and the **Key bindings**. See [`launcher/README.md`](launcher/README.
 * **Speedometer:** the needle follows the car past 160 mph. The original stops it at 160, although the
   Countach and Testarossa reach about 172 and 175 mph and their dials go to 200.
 * **Timing:** the gear-shift panel close delay and the windscreen crash animation keep the original 8 fps timing.
-  The driving model is unchanged, except for the Corvette's first and fourth gear (see the changelog). For example, the brake does nothing while the tyres are skidding, as in the original.
+  The driving model is unchanged, except for the Corvette's engine (see the changelog). For example, the brake does nothing while the tyres are skidding, as in the original.
 * **Removed:** copy protection, the TD.EXE launcher password, and Hercules / CGA modes.
 * **Missing SCORES:** starts with an empty table instead of exiting.
 * **Extended-ASCII keys:** ignored instead of crashing.

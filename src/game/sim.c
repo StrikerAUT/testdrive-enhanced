@@ -56,11 +56,11 @@ typedef enum {
 } Label;
 
 /* ---------------------------------------------------------------------------------------------- */
-/* Not in the original: the Corvette has more to give. In first gear the engine holds up to 8200 rpm instead of 7100,
- * and pulls up there instead of falling off; in fourth it pulls an eighth harder, for about 160 mph instead of 152.
- * The other gears and cars are the car files'. */
-#define VETTE_RPM_LIMIT1   8200
-#define VETTE_TORQUE1      100             /* the table's own level at 6000..6900 rpm */
+/* Not in the original: the Corvette has more to give. The engine holds up to 8200 rpm instead of 7100, and pulls
+ * up there instead of falling off; in fourth, which never gets there, it pulls an eighth harder, for about 160 mph
+ * instead of 152. The other cars are the car files'. */
+#define VETTE_RPM_LIMIT    8200
+#define VETTE_TORQUE       100             /* the table's own level at 6000..6900 rpm */
 
 static bool corvette(void)
 {
@@ -70,7 +70,7 @@ static bool corvette(void)
 
 u16 sim_rpm_limit(void)
 {
-    return DSB(DS_gear) == 1 && corvette() ? VETTE_RPM_LIMIT1 : DSW(DS_car_rpm_limit);
+    return corvette() ? VETTE_RPM_LIMIT : DSW(DS_car_rpm_limit);
 }
 
 /* 0x3FAD sim_update_rpm — result in DX (unchanged in neutral / clutch in: quirk Q3) */
@@ -400,7 +400,8 @@ static Label sim_engine(Reg *r)
         if ((s16)r->bx > 0x50) r->bx = 0x50;
         r->ax = setlo(r->ax, DSB(DS_car_torque + r->bx));
         bool vette = corvette();
-        if (vette && DSB(DS_gear) == 1 && LO(r->ax) < VETTE_TORQUE1) r->ax = setlo(r->ax, VETTE_TORQUE1);
+        if (vette && (DSB(DS_gear) == 1 || DSW(DS_rpm) > 6900) && LO(r->ax) < VETTE_TORQUE)
+            r->ax = setlo(r->ax, VETTE_TORQUE);
         r->dx = DSW(DS_cur_ratio);
         u8 c = LO(r->dx) >> 7;                             /* shl dl,1; adc dh,bh */
         r->dx = setlo(r->dx, (u8)(LO(r->dx) << 1));
@@ -415,8 +416,10 @@ static Label sim_engine(Reg *r)
     }
     r->ax = (u16)(DSW(DS_rpm) + 0x320);                    /* free revving */
     DSW(DS_rpm) = r->ax;
-    if ((s16)r->ax > (s16)DSW(DS_car_rpm_limit))
+    if ((s16)r->ax > (s16)sim_rpm_limit()) {               /* the original: the car file's limit */
         DSB(DS_run_state) = 3;
+        if (corvette()) DSW(DS_rpm) = VETTE_RPM_LIMIT + 1; /* not 8600: it revs in steps of 500 */
+    }
     return L_COAST;
 }
 

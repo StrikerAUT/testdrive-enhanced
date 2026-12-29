@@ -1,5 +1,10 @@
 # Changelog
 
+## StrikerAUT build 5 (based on v1.2.0)
+
+- Corvette: the engine holds up to 8200 rpm in neutral, second and third gear too, as in first since build 4, and
+  pulls all the way there: about 95 mph in second and 137 mph in third.
+
 ## StrikerAUT build 4 (based on v1.2.0)
 
 - Amiga high scores: with the Amiga menu on, the table after the intro and after a game is the Amiga's own, each of
