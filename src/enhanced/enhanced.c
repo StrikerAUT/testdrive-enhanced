@@ -2139,6 +2139,18 @@ static void crash_clear(void)
     fall_x = fall_y = fall_ahead = fall_pitch = 0;
 }
 
+/* The car's number for hood_make: CARS.TXT's order can be changed, so by the name. */
+static int hood_car(void)
+{
+    static const char FIRST[] = "clprv";                   /* counta, lotus, p911t, rossa, vette */
+    const char *n = (const char *)mp(DGROUP, DSW((u16)(DS_g_carNames + DSS(DS_g_selectedCar) * 2)));
+    const char *p = *n ? strchr(FIRST, *n | 0x20) : NULL;
+    return p ? (int)(p - FIRST) : 3;
+}
+
+/* Where the Amiga's dashboards begin beside the steering wheel (the EGA ones all at the window's edge). */
+static const u8 AMIGA_DASH_ROW[5] = { 112, 111, 115, 111, 108 };
+
 void enh_stage_begin(void)
 {
     cache_clear();
@@ -2162,6 +2174,7 @@ void enh_stage_begin(void)
     emu_next_ns = 0;
     track_reset();
     crash_clear();
+    hood_flat(hood_car(), dash, dash ? AMIGA_DASH_ROW[hood_car()] : WIN_Y1, WIN_Y1);
     memset(fades, 0, sizeof fades);
     dirty = true;
 }
@@ -2171,6 +2184,7 @@ void enh_stage_end(void)
     active = false;
     amiga_dash_end();
     crash_clear();
+    hood_flat_off();
     cache_clear();
     amimg_clear();
     dirty = true;
@@ -2219,15 +2233,6 @@ static void add_crack(u16 a, u16 b)
 {
     if (ncracks == (int)(sizeof cracks / sizeof cracks[0])) return;
     cracks[ncracks++] = (Crack){ (s16)(DSB(a) << 1), DSB((u16)(a + 1)), (s16)(DSB(b) << 1), DSB((u16)(b + 1)) };
-}
-
-/* The car's number for hood_make: CARS.TXT's order can be changed, so by the name. */
-static int hood_car(void)
-{
-    static const char FIRST[] = "clprv";                   /* counta, lotus, p911t, rossa, vette */
-    const char *n = (const char *)mp(DGROUP, DSW((u16)(DS_g_carNames + DSS(DS_g_selectedCar) * 2)));
-    const char *p = *n ? strchr(FIRST, *n | 0x20) : NULL;
-    return p ? (int)(p - FIRST) : 3;
 }
 
 /* Over the left edge: the car flies on, outwards over the hillside, its nose dipping, and hits the slope about 3 m

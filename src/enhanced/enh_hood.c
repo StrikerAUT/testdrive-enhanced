@@ -1,4 +1,7 @@
-/* The dented bonnet: after a crash against a car, the police or the rock face the bonnet of the car driven stands
+/* The bonnet: while driving, a strip of it shows above the dashboard, a few pixels high and in each car's own shape
+ * (hood_flat). The original shows none.
+ *
+ * The dented bonnet: after a crash against a car, the police or the rock face the bonnet of the car driven stands
  * folded up in the lower part of the windscreen, in 320 x 200 pixels like the cockpit. It is a sheet of facets over
  * a grid of bent points, lit from the upper left; the shades between a car's colours are dithered. The colours are
  * those of the car's body in the showroom: the Amiga's (Cars/<car>.ST) or the EGA version's (<car>SB.PES). */
@@ -15,13 +18,13 @@ static const u32 AMIGA_RAMP[5][SHADES] = {                 /* dark to light */
     { 0x330000, 0x660000, 0x881100, 0xBB1111, 0xEE2222, 0xFF5544, 0xFF9988 },   /* Countach: red */
     { 0x001111, 0x111122, 0x112233, 0x223344, 0x334455, 0x446677, 0x7799AA },   /* Lotus: dark steel blue */
     { 0x112211, 0x224433, 0x447766, 0x558877, 0x77AA99, 0x99CCBB, 0xDDFFEE },   /* Porsche: mint green */
-    { 0x330000, 0x660000, 0x881100, 0xAA1111, 0xCC4433, 0xDD7766, 0xFFBBAA },   /* Testarossa: red */
+    { 0x330000, 0x660000, 0x881100, 0xAA1111, 0xBB2211, 0xDD5544, 0xFFBBAA },   /* Testarossa: red */
     { 0x330000, 0x660000, 0x881100, 0xBB1111, 0xEE2222, 0xFF5544, 0xFF9988 },   /* Corvette: red */
 };
 static const u32 EGA_RAMP[5][SHADES] = {
     { 0x000000, 0xAA0000, 0xAA0000, 0xAA0000, 0xFF5555, 0xFF5555, 0xFFFFFF },
-    { 0x000000, 0x000000, 0x0000AA, 0x0000AA, 0x0000AA, 0x5555FF, 0xFFFFFF },
-    { 0x000000, 0x000000, 0x00AA00, 0x00AA00, 0x00AA00, 0x55FF55, 0xFFFFFF },
+    { 0x000000, 0x000000, 0x0000AA, 0x0000AA, 0x0000AA, 0x0000AA, 0x5555FF },
+    { 0x000000, 0x000000, 0x00AA00, 0x00AA00, 0x00AA00, 0x00AA00, 0x55FF55 },
     { 0x000000, 0xAA0000, 0xAA0000, 0xAA0000, 0xFF5555, 0xFF5555, 0xFFFFFF },
     { 0x000000, 0xAA0000, 0xAA0000, 0xAA0000, 0xFF5555, 0xFF5555, 0xFFFFFF },
 };
@@ -49,8 +52,73 @@ static const Pt WING[2][4] = {
 static u32 layer[320 * 200];
 static bool shown;
 
+/* The bonnet as it is: its far edge as heights in pixels above the dashboard, seen from the driver's seat on the left;
+ * the wings rise on both sides. `lines` are creases, x at the far edge (0: none). */
+#define FLAT_PTS 12
+static const struct { struct { s16 x; double h; } p[FLAT_PTS]; s16 lines[4]; } FLAT[5] = {
+    /* Countach: a flat wedge with sharp edges */
+    { { { -20, 2 }, { 8, 5 }, { 30, 6 }, { 48, 4 }, { 120, 4.6 }, { 175, 5 }, { 230, 4.6 }, { 268, 4 }, { 286, 6 }, { 304, 5 },
+        { 330, 2 }, { 360, 1 } }, { 46, 128, 222, 270 } },
+    /* Lotus: the lowest and flattest */
+    { { { -20, 2 }, { 6, 4 }, { 24, 4.4 }, { 60, 4 }, { 120, 4.4 }, { 175, 4.8 }, { 230, 4.4 }, { 272, 4 }, { 296, 4.4 },
+        { 312, 4 }, { 330, 2 }, { 360, 1 } }, { 58, 274, 0, 0 } },
+    /* Porsche: the round wings with the headlamps stand high beside the low lid */
+    { { { -20, 3 }, { 2, 6 }, { 18, 8.4 }, { 32, 9 }, { 46, 8 }, { 62, 5 }, { 84, 4 }, { 175, 5 }, { 262, 4 }, { 282, 8 },
+        { 300, 9 }, { 324, 6 } }, { 66, 260, 0, 0 } },
+    /* Testarossa: wide, hardly curved */
+    { { { -20, 3 }, { 4, 5.4 }, { 24, 6.4 }, { 46, 6 }, { 72, 5 }, { 120, 5 }, { 175, 5.4 }, { 230, 5 }, { 274, 5.2 }, { 294, 6.4 },
+        { 312, 5.6 }, { 340, 3 } }, { 70, 262, 0, 0 } },
+    /* Corvette: a straight lid between two gently arched wings, the same on both sides */
+    { { { -40, 5 }, { 24, 7 }, { 84, 5 }, { 236, 5 }, { 296, 7 }, { 360, 5 }, { 400, 5 }, { 410, 5 }, { 420, 5 }, { 430, 5 },
+        { 440, 5 }, { 450, 5 } }, { 0 } },
+};
+static u32 flat[320 * 200];
+static bool flat_on;
+
 void hood_clear(void) { shown = false; }
-const u32 *hood_layer(void) { return shown ? layer : NULL; }
+void hood_flat_off(void) { flat_on = false; }
+const u32 *hood_layer(void) { return shown ? layer : flat_on ? flat : NULL; }
+
+static double flat_height(int car, double x)
+{
+    int i = 0;
+    while (i < FLAT_PTS - 2 && x > FLAT[car].p[i + 1].x) i++;
+    double x0 = FLAT[car].p[i].x, x1 = FLAT[car].p[i + 1].x, t = (x - x0) / (x1 - x0);
+    if (t > 1) t = 1;
+    if (car != 0) t = t * t * (3 - 2 * t);                 /* the Countach alone has straight edges */
+    return FLAT[car].p[i].h + (FLAT[car].p[i + 1].h - FLAT[car].p[i].h) * t;
+}
+
+void hood_flat(int car, bool amiga_colours, int base, int bottom)
+{
+    static const u8 BAYER[4][4] = { { 0, 8, 2, 10 }, { 12, 4, 14, 6 }, { 3, 11, 1, 9 }, { 15, 7, 13, 5 } };
+    if (car < 0 || car > 4) car = 0;
+    const u32 *ramp = (amiga_colours ? AMIGA_RAMP : EGA_RAMP)[car];
+    int edge = !amiga_colours && ramp[SHADES - 1] != 0xFFFFFF ? SHADES - 1 : SHADES - 2;    /* the light on the edge */
+    memset(flat, 0, sizeof flat);
+    for (int x = 0; x < 320; x++) {
+        double h = flat_height(car, x + 0.5), slope = car == 4 ? 0 : flat_height(car, x + 2.5) - flat_height(car, x - 1.5);
+        int top = (int)floor(h + 0.5);
+        for (int y = base - top; y < bottom; y++) {
+            double up = (base - 0.5 - y) / h;              /* 0 at the dashboard .. 1 at the far edge */
+            double v = 2.1 + 2.0 * (up < 0 ? 0 : up) + 1.4 * slope;    /* the light comes from the upper left; the
+                                                                        * Corvette's is even, for a smooth lid */
+            int i = (int)floor(v + (BAYER[y & 3][x & 3] + 0.5) / 16.0);
+            i = i < 1 ? 1 : i > SHADES - 2 ? SHADES - 2 : i;
+            if (y == base - top) i = slope < -0.5 ? SHADES - 3 : edge;
+            flat[y * 320 + x] = 0xFF000000u | ramp[i];
+        }
+    }
+    for (int l = 0; l < 4 && FLAT[car].lines[l]; l++) {    /* they run towards the vanishing point, about (112, 72) */
+        double x = FLAT[car].lines[l], dx = (x - 112) / (base - 72.0);
+        int top = (int)floor(flat_height(car, x) + 0.5);
+        for (int k = 1; k < top; k++) {
+            int px = (int)floor(x + dx * k), y = base - top + k;
+            if (px >= 0 && px < 320) flat[y * 320 + px] = 0xFF000000u | ramp[1];
+        }
+    }
+    flat_on = true;
+}
 
 typedef struct { double x, y, z; } P3;
 

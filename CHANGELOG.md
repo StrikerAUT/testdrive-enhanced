@@ -1,5 +1,13 @@
 # Changelog
 
+## StrikerAUT build 6 (based on v1.2.0)
+
+- A strip of the bonnet shows above the dashboard while driving, in the shape and the showroom colour of each car, in
+  the PC and the Amiga version.
+- Dented bonnet: the colours of the Amiga's Testarossa and of the PC version's Lotus and Porsche match the showroom better.
+- Corvette: a little less grip, so that it skids at about 5% less speed in the same bend, like the Countach, and swings
+  out a little further while it does. It had the most grip of all cars.
+
 ## StrikerAUT build 5 (based on v1.2.0)
 
 - Corvette: the engine holds up to 8200 rpm in neutral, second and third gear too, as in first since build 4, and

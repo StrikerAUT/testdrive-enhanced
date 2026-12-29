@@ -68,6 +68,11 @@ static bool corvette(void)
     return (*flow_car_name(DSS(DS_g_selectedCar)) | 0x20) == 'v';
 }
 
+/* Not in the original either: a little less grip than the car file's 5082, the most of all cars, and the view swings
+ * out further while skidding: the car file adds nothing there. These are about the Countach's grip and the Testarossa's swing. */
+#define VETTE_GRIP         4800
+#define VETTE_SKID_DRIFT   10
+
 u16 sim_rpm_limit(void)
 {
     return corvette() ? VETTE_RPM_LIMIT : DSW(DS_car_rpm_limit);
@@ -495,7 +500,7 @@ static Label sim_motion(Reg *r)
     r->ax = (u16)(r->ax + DSW(DS_accel_mag));
     r->dx = (u16)(r->ax >> 2);
     r->ax = (u16)(r->ax + r->dx);
-    if ((s16)r->ax >= (s16)DSW(DS_car_grip_limit)) {       /* 0x40A2 */
+    if ((s16)r->ax >= (corvette() ? VETTE_GRIP : (s16)DSW(DS_car_grip_limit))) {       /* 0x40A2 */
         DSB(DS_skidding) = 1;
         DSW(DS_note_div_skid) = 0x08E8;
     }
@@ -542,7 +547,7 @@ static Label sim_advance_unit(Reg *r)
         DSW(DS_view_heading) = r->dx;
     } else {                                               /* 0x4120 */
         r->dx = (u16)(r->cx + DSW(DS_road_curve));
-        r->ax = (u16)(DSB(DS_car_skid_drift) << 8);
+        r->ax = (u16)((corvette() ? VETTE_SKID_DRIFT : DSB(DS_car_skid_drift)) << 8);
         if ((s16)r->cx < 0) r->ax = (u16)-r->ax;
         r->ax = (u16)((s16)r->ax >> 3);
         r->ax = (u16)(r->ax + r->dx);
