@@ -70,6 +70,12 @@ bool host_xt_key_down(u8 xt_scan);
 /* ---- Joystick: first connected gamepad. Axes -32768..32767, buttons bit0 = A, bit1 = B. */
 bool host_joy_read(s16 *x, s16 *y, u8 *buttons);
 
+/* ENH: a picture drawn over every shown frame (w x h, as the frame source's), NULL for none. Setting it shows it. */
+void host_set_overlay(void (*draw)(u32 *xrgb, int w, int h));
+/* ENH: 1 if Space, Enter or a gamepad button (A, B, Start) was newly pressed since the last call, -1 for Esc,
+ * else 0. Keys that are merely held do not count. */
+int host_take_continue(void);
+
 /* ---- PC speaker: PIT channel 2 divisor and the port 61h gate (bits 0 and 1 both set = sounding).
  * divisor 0 means 65536. Changes take effect from the current tick onward. */
 void host_speaker(u16 divisor, bool on);

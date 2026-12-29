@@ -7,6 +7,8 @@
  * highest on the left or on the right. */
 void hood_make(int car, bool amiga_colours, bool left, double up, int base);
 void hood_clear(void);
+/* A car's body colour: shade 0 (dark) to 6 (light). */
+u32 hood_colour(int car, bool amiga_colours, int shade);
 /* The bonnet while driving: a strip above screen row `base`, where the dashboard begins, filled down to `bottom`. The
  * dented one covers it while there is one. */
 void hood_flat(int car, bool amiga_colours, int base, int bottom);

@@ -5,6 +5,7 @@
 #include "flow.h"
 #include "../defaults.h"
 #include "../host.h"
+#include "../xj220.h"
 #include "../platform/gfx.h"
 #include "../platform/input.h"
 #include "../platform/res.h"
@@ -74,7 +75,8 @@ void scores_enter_name(s32 score, int car, char *names, s32 *scores, char *cars)
     gfx_clear_screen(0);
     flow_song_play(DS_g_songHiScore);                     /* AMIGA: or the Amiga song */
     gfx_select_target(gfx_screen_desc());
-    FarPtr ll = load_archive(DSTR(0x2EA), 2000);          /* "llogo.pes" */
+    /* "llogo.pes"; ENH: the XJ220's own archive */
+    FarPtr ll = load_archive(xj220_is(flow_car_name(car)) ? "xj220ll.pes" : DSTR(0x2EA), 2000);
     blit_copy_own(res_find(ll, flow_car_name(car)));      /* 4-char match "coun", "lotu", ... */
     gfx_set_text_colours(3, 0);
     draw_text_centered(DSTR(0x2F4), 0x96);                /* "You have qualified as one" */
@@ -133,7 +135,12 @@ int scores_show(char *names, s32 *scores, char *cars)
     int i;
     for (i = 0; i < 4; i++) {
         char *car = cars + i * 20;
-        if (*car != ' ') {
+        if (xj220_is(car)) {                              /* ENH: its own archive, none without its files */
+            if (xj220_available()) {
+                char key[5] = "xj22";
+                blit_copy_hot(res_find(load_archive("xj220sl.pes", 2000), key), 0x22, (s16)(i * 0x23 + 0x14));
+            }
+        } else if (*car != ' ') {
             res_find(sl, car);                            /* result discarded */
             blit_copy_hot(res_find(sl, car), 0x22, (s16)(i * 0x23 + 0x14));
         }

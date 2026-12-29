@@ -13,6 +13,7 @@
 #include "../platform/audio.h"
 #include "../platform/blit.h"
 #include "../platform/platform.h"
+#include "../../xj220.h"
 
 #include <stdio.h>
 
@@ -673,6 +674,7 @@ void showroom_drive_away(s16 idx)
     show_view(D32(D_g_frontView));
     s16 moving = 0, k = 6, x = 0, done = 0;
     s32 vel = 0;
+    bool greets = xj220_is(stem);
     u32 delay = 0, t0 = ticks();                        /* delay: set before its first use with M >= 8 */
     if (D16(D_sfx_enabled)) play_sample(starter, 3, 0x40);
     do {
@@ -699,6 +701,7 @@ void showroom_drive_away(s16 idx)
             k++;
             if (k < m) delay = 9;
             else moving = 1;
+            if (k < m && greets && xj220_greeting_ms(k - 11)) delay = (u32)xj220_greeting_ms(k - 11) * 60 / 1000;   /* ENH */
         }
         blit_wait();
         gfx_DisownBlitter();

@@ -3,7 +3,7 @@
  * The original frame (projection, road buffer, mirror, overlays, dashboard) still runs every frame, so
  * game state and the cockpit behave as before. This module renders the road window (rows 19..110) again
  * on the host side and lays it over the EGA frame through gfx_set_overlay():
- *   - 120 road rows instead of 40, using the original geometry (depth Z = 34 + 15 t, road half-width
+ *   - 126 road rows instead of 40, using the original geometry (depth Z = 34 + 15 t, road half-width
  *     10125 / Z px, x = 120 + 150 X / Z, y = 70 - 180 Y / dist), with distance haze;
  *   - smooth motion: the car's progress inside the current road unit (DS:0912) moves the rows, and the
  *     lateral position and heading, which the simulation only updates per unit, are smoothed;
@@ -50,7 +50,7 @@ static int win_y0 = DOS_Y0, win_y1 = DOS_Y1;
 #define WIN_Y0    win_y0
 #define WIN_Y1    win_y1
 #define WIN_H     (WIN_Y1 - WIN_Y0)
-#define NROWS     120               /* road rows drawn (the original draws 40) */
+#define NROWS     126               /* road rows drawn (the original draws 40) */
 #define EYE_ROW   (70.0 - fall_pitch)   /* eye level */
 #define HORIZON   (EYE_ROW + 12.0)  /* horizon row on the open side */
 #define VALLEY_H  600.0             /* camera height above the valley floor, road Y units */
@@ -403,7 +403,8 @@ static double width_at(u16 p) { return amiga_road_width(p); }
  * depth: up to there the two roads are the same, and so is the steering. */
 #define AMIGA_ZSCALE  24.3                    /* the depth of scale 1 */
 #define AMIGA_ZSTEP   (65536.0 / 0xE8F5)
-#define AMIGA_ZMAX    3200.0                  /* past the full haze: the rows after it are not walked */
+#define AMIGA_ZMAX    292000.0                /* 88 units ahead, past the first sight of a car: the rows after it are not
+                                               * walked */
 static const u8 AMIGA_SLOPE_CLAMP[16] = { 0, 0, 1, 1, 2, 2, 3, 5, 8, 10, 15, 20, 25, 30, 35, 40 };
 
 static double amiga_depth(double t)
@@ -1307,6 +1308,7 @@ typedef struct {
     double clip;
     Lut lut[16];
     u32 pal[8];
+    double haze_z;                         /* the depth its haze is taken from */
 } Item;
 
 #define MAX_ITEMS 768
@@ -1320,7 +1322,7 @@ static Item *add_item(u16 handle_addr, int op, int prio, int sub, bool raw, doub
     const Spr *spr = spr_get(far_rd(DGROUP, handle_addr));   /* decoded here, not on the worker threads */
     if (!spr) return NULL;
     Item *it = &items[nitems];
-    *it = (Item){ spr, NULL, op, prio, sub, nitems, raw, x, y, k, z, alpha, -1, 0, { { 0 } }, { 0 } };
+    *it = (Item){ spr, NULL, op, prio, sub, nitems, raw, x, y, k, z, alpha, -1, 0, { { 0 } }, { 0 }, z };
     make_lut(spr, op, it->lut);
     for (int m = 0; m < 8; m++) it->pal[m] = hazed(gfx_palette_rgb((u8)(m | 8)), z);
     nitems++;
@@ -1335,7 +1337,7 @@ static Item *add_image(const AmigaImage *img, int prio, int sub, double x, doubl
     const AmImg *a = amimg_get(img);                         /* built here, not on the worker threads */
     if (!a) return NULL;
     Item *it = &items[nitems];
-    *it = (Item){ NULL, a, OP_OR, prio, sub, nitems, false, x, y, k, z, 1.0f, -1, clip, { { 0 } }, { 0 } };
+    *it = (Item){ NULL, a, OP_OR, prio, sub, nitems, false, x, y, k, z, 1.0f, -1, clip, { { 0 } }, { 0 }, z };
     nitems++;
     return it;
 }
@@ -1355,7 +1357,7 @@ static void draw_image(const Item *it, int b0, int b1)
     if (r1 > b1) r1 = b1;
     if (r1 > rc) r1 = rc;
     if (c0 >= c1 || r0 >= r1) return;
-    float zt = (float)it->z - Z_EPS, hz = haze_of(it->z);
+    float zt = (float)it->z - Z_EPS, hz = haze_of(it->haze_z);
     double inv = 1.0 / (k * Q);
     int L = 0;
     for (double px = 1.0 / (k * OK); L < a->nmip && px >= (double)(2 << L); ) L++;
@@ -1488,9 +1490,16 @@ static double small_k(double W, int idx)
 static const double TRAFFIC_W[5] = { 65, 129, 198, 300, 461 };
 #define TRAFFIC_TOP 32                         /* table offset of the largest traffic scale */
 
+/* The Amiga projection's far road is so small that a car would be less than a pixel from 55 units on: it is never drawn
+ * smaller than about 5 pixels wide, and never paler than at AMIGA_CAR_HAZE_Z, so that it is seen coming. */
+#define AMIGA_CAR_HAZE_Z 940.0
+#define AMIGA_CAR_MIN_W 24.0                   /* in units of TRAFFIC_W */
+
 static double traffic_k(double Z, u8 ts)
 {
-    double k = (10125.0 * 4.0 / Z) / TRAFFIC_W[ts / 8];
+    double W = 10125.0 * 4.0 / Z;
+    if (amiga.projection && W < AMIGA_CAR_MIN_W) W = AMIGA_CAR_MIN_W;
+    double k = W / TRAFFIC_W[ts / 8];
     return k > 1.35 ? 1.35 : k;
 }
 
@@ -1501,6 +1510,13 @@ static u8 traffic_scale(double Z)
     for (int l = 4; l > 1; l--)
         if (TRAFFIC_W[l] * LOD_MIN_K <= W) return (u8)(l * 8);
     return 8;                                  /* the smallest scale's heavy outline stands out too much */
+}
+
+static void car_clear(Item *it)
+{
+    if (!it || !amiga.projection || it->z <= AMIGA_CAR_HAZE_Z) return;
+    it->haze_z = AMIGA_CAR_HAZE_Z;
+    for (int m = 0; m < 8; m++) it->pal[m] = hazed(gfx_palette_rgb((u8)(m | 8)), it->haze_z);
 }
 
 static float fade_alpha(int j, u16 pos, double t, uint64_t now)
@@ -1539,10 +1555,13 @@ static void amiga_row_objects(const Row *r)
     add_image(am_sign[code][4], 1, 5, x, y, k, r->Z, r->sy);
 }
 
+static void plan_graffiti(uint64_t now);
+
 static void collect_objects(void)
 {
     nitems = 0;
     uint64_t now = host_time_ns();
+    plan_graffiti(now);
 
     /* rows: poles, signs, roadside pieces */
     for (int i = 1; i < nrows; i++) {
@@ -1570,14 +1589,14 @@ static void collect_objects(void)
             add_item(img, OP_OR, 1, 4, false, x, top, k, r->Z, 1.0f);
             add_item(post, OP_OR, 1, 5, true, x - (ps ? ps->hx : 0) * k, top, k, r->Z, 1.0f);
         }
-        if (i < 40) {                                            /* cliff-foot pieces, XOR as the original */
+        if (i < 55) {                                            /* cliff-foot pieces, XOR as the original */
             u16 pe = DSW((u16)(DS_roadside_pattern + (((u8)(r->cnt << 1)) & 0x1E)));
             u8 type = (u8)pe, cnt = (u8)(pe >> 8);
             if (type < 6) {
                 double s = W / 16.0 > 31 ? 31 : W / 16.0;
                 double y = r->sy - floor(s / 2.0) * cnt;
                 Item *it = add_item((u16)(0x0FC7 + (type << 4) + 4 * idx), OP_XOR, 0, 0, false,
-                                    r->sx + 1.25 * r->hw, y, k, r->Z, 1.0f);
+                                    r->sx + (r->wr + 0.25) * r->hw, y, k, r->Z, 1.0f);   /* AMIGA wide roads: at the wall */
                 /* The original XORs them onto whatever lies below, so the grass mounds (rck*, types 0-1)
                  * straddling the shoulder edge came out half green, half black. Apply each type to one
                  * backdrop: mounds to the shoulder (green), tufts and cracks to the cliff. */
@@ -1610,10 +1629,11 @@ static void collect_objects(void)
             double ka = traffic_k(Z, TRAFFIC_TOP);
             Item *it = add_image(am_car[pic], 1, 3, x, y - ka, ka / am_car_detail[pic], Z, y);
             if (it) it->alpha = alpha;
+            car_clear(it);
             continue;
         }
-        add_item((u16)(0x1177 + e), OP_AND, 1, 3, false, x, y, k, Z, alpha);
-        add_item((u16)(0x1173 + e), OP_OR, 1, 3, false, x, y, k, Z, alpha);
+        car_clear(add_item((u16)(0x1177 + e), OP_AND, 1, 3, false, x, y, k, Z, alpha));
+        car_clear(add_item((u16)(0x1173 + e), OP_OR, 1, 3, false, x, y, k, Z, alpha));
     }
 
     /* police car ahead */
@@ -1745,12 +1765,19 @@ void enh_mirror_sprite(FarPtr and_mask, FarPtr or_image, s16 x, s16 y, u16 clip_
     mirror_cut(or_image, OP_OR, x, y, clip_x, clip_y);
 }
 
-/* A smiley sprayed on the rock face: not in the original games, but in some players' memory. It is once
- * on the second and once on the last stage, somewhere else each time (enh_stage_begin); 0: none. It lies on the wall, so it is seen in perspective. */
+/* Paint sprayed on the rock face, not in the original games: a smiley, which is in some players' memory, once on the
+ * second and once on the last stage, and some writing, with a snail on the first stage an arrow the way the cars go on
+ * the third, a speed camera on the fourth and a chequered flag near the finish. They are somewhere else each time (enh_stage_begin). */
 #define GRAF_PX    26                       /* pixels across and down */
-#define GRAF_SIZE  30.0                     /* its size on the wall, in units (about 2.7 m) */
-#define GRAF_FOOT  8.0                      /* its lower edge above the road */
-static const char GRAFFITI[GRAF_PX][GRAF_PX + 1] = {
+#define TEXT_W     74
+#define TEXT_H     20
+#define GRANDMA_W  78
+#define GRANDMA_H  21
+#define WAY_W      82
+#define WAY_H      22
+#define WIMPS_W    67
+#define WIMPS_H    22
+static const char SMILEY[GRAF_PX][GRAF_PX + 1] = {
     ".........########.........",
     "......#####....#####......",
     "....####..........####....",
@@ -1778,7 +1805,212 @@ static const char GRAFFITI[GRAF_PX][GRAF_PX + 1] = {
     "....#..............#......",
     "...................#......",
 };
-static u16 graf_unit;
+static const char WRITING[TEXT_H][TEXT_W + 1] = {      /* Bad Schoenau rules! */
+    "...................##......#####........##................................",
+    ".#####.............##.....##............##.....##..##.....................",
+    ".##..##..####...#####.....##............#####.........#####...####........",
+    ".##..##.....##.##.###......####...#####.###.##..####..###.##.....##.##..##",
+    ".#####...#####.##..##.........##.##.....##..##.##..##.##..##..#####.##..##",
+    ".##..##.##..##.##..##.........##.##.....##..##.##..##.##..##.##..##.##..##",
+    ".##..##.##.###.##.###.........##.##.....##..##.##..##.##..##.##.###.##..##",
+    ".##..##..#####..#####.....#####..##.....##..##.##..##.##..##..#####.##.###",
+    ".#####............................#####.........####.................#####",
+    "...#..................................#...............................#...",
+    "...#..................................#...............................#...",
+    "...#..................................####..................##............",
+    "........................................##..................##............",
+    ".........................#####..........##.....####.........##............",
+    ".........................###.##.##..##..##....##..##..#####.##............",
+    ".........................##.....##..##..##....######.##.....##............",
+    ".........................##.....##..##..##....##......####................",
+    ".........................##.....##..##..##.##.##..##.....##.##............",
+    ".........................##.....##.###...###...####......##.##............",
+    ".................................#####...............#####................",
+};
+static const char GRANDMA[GRANDMA_H][GRANDMA_W + 1] = {   /* Grandma was faster! and a snail */
+    "..#####...........................##..........................................",
+    ".##...##..........................##..........................................",
+    ".##......##.###..####..#####...#####.#######...####.....##....##..####...#####",
+    ".##......###.##.....##.##..##.##..##.##.##.##.....##....##.##.##.....##.##....",
+    ".##..###.##......#####.##..##.##..##.##.##.##..#####....##.##.##..#####..####.",
+    ".##...##.##.....##..##.##..##.##..##.##.##.##.##..##....##.##.##.##..##.....##",
+    ".##...##.##.....##.###.##..##.##.###.##.##.##.##.###.....######..##.###.....##",
+    "..#####..##......#####.##..##..#####.##.##.##..#####.....##..##...#####.#####.",
+    ".......................................................................#......",
+    "..............................................................#######.........",
+    "....###................##.................##......#....#....###.....###.......",
+    "...##..................##.................##.......#..#....##..#####..##......",
+    "..#####..####...#####.#####..####..##.###.##.......####....##.##...##..##.....",
+    "...##.......##.##......##...##..##.###.##.##......##.###...##.##.#.##..##.....",
+    "...##....#####..####...##...######.##.....##......######...##.##.###...##.....",
+    "...##...##..##.....##..##...##.....##..............#####....##.##.....##......",
+    "...##...##.###.....##..##...##..##.##.....##........####.....###.######.......",
+    "...##....#####.#####....###..####..##.....##........######################....",
+    "................#...............#....................######################...",
+    "................#...............#......................#......................",
+    "................#......................................#......................",
+};
+static const char WAY[WAY_H][WAY_W + 1] = {   /* <- Stage 4? That way! */
+    "..............#####...##...............................##...####..................",
+    ".............##...##..##..............................###..##..##.................",
+    ".............##......#####..####...#####..####.......####......##.................",
+    "..............#####...##.......##.##..##.##..##.....##.##.....##..................",
+    "..................##..##....#####.##..##.######....##..##....##...................",
+    "..................##..##...##..##.##..##.##........#######........................",
+    ".............##...##..##...##.###.##.###.##..##........##....##...................",
+    "..............#####....###..#####..#####..####.........##....##...................",
+    "......................................##..........................................",
+    "..................................#####...........................................",
+    "..................................................................................",
+    "........................########.##.............##.............................##.",
+    "......##...................##....##.............##.............................##.",
+    "....####...................##....#####...####..#####....##....##..####..##..##.##.",
+    "..##################.......##....##..##.....##..##......##.##.##.....##.##..##.##.",
+    "####################.......##....##..##..#####..##......##.##.##..#####.##..##.##.",
+    "..##################.......##....##..##.##..##..##......##.##.##.##..##.##..##....",
+    "....####...................##....##..##.##.###..##.......######..##.###.##.###.##.",
+    "......##...................##....##..##..#####...###.....##..##...#####..#####.##.",
+    "......#....................#.............................#..................##....",
+    "......#....................#............................................#####.....",
+    "..................................................................................",
+};
+static const char WIMPS[WIMPS_H][WIMPS_W + 1] = {   /* Brakes are for wimps! */
+    "######................##...........................................",
+    "##...##...............##...........................................",
+    "##...##.##.###..####..##..##..####...#####.....####..##.###..####..",
+    "######..###.##.....##.##.##..##..##.##............##.###.##.##..##.",
+    "##...##.##......#####.####...######..####......#####.##.....######.",
+    "##...##.##.....##..##.####...##.........##....##..##.##.....##.....",
+    "##...##.##.....##.###.##.##..##..##.....##....##.###.##.....##..##.",
+    "######..##......#####.##..##..####..#####......#####.##......####..",
+    "...................................................................",
+    "...................................................................",
+    "...................................................................",
+    "......###...........................##........................##...",
+    ".....##.......................................................##...",
+    "....#####..####..##.###....##....##.##.#######..#####...#####.##...",
+    ".....##...##..##.###.##....##.##.##.##.##.##.##.##..##.##.....##...",
+    ".....##...##..##.##........##.##.##.##.##.##.##.##..##..####..##...",
+    ".....##...##..##.##........##.##.##.##.##.##.##.##..##.....##......",
+    ".....##...##..##.##.........######..##.##.##.##.##..##.....##.##...",
+    ".....##....####..##.........##..##..##.##.##.##.#####..#####..##...",
+    "......#.........................................##.......#.........",
+    "......#.........................................##.......#.........",
+    "...................................................................",
+};
+#define SMILE_W    90
+#define SMILE_H    22
+static const char SMILE[SMILE_H][SMILE_W + 1] = {   /* Smile! and a speed camera that flashes */
+    ".......................................................................#.....#.....#.....#",
+    "........................................................................#....#.....#....#.",
+    ".........................................................................#...#.....#...#..",
+    "...########.......................####...##....................##.........................",
+    ".############.....................####..####..................####.....##...#########...##",
+    ".####....#####..........................####..................####..........#########.....",
+    "####.......###..........................####..................####........................",
+    "####.............############......##...####.......######.....####......#################.",
+    ".####...........###############...####..####.....##########...####.....###################",
+    ".##########.....####..####..###...####..####.....###....###...####.....####...####..######",
+    "...##########...####..####..####..####..####....####....####..####.....###..#..###..######",
+    ".........####...####..####..####..####..####....############..####.....##..###..##########",
+    "..........####..####..####..####..####..####....###########....##......##..###..##########",
+    "..........####..####..####..####..####..####....#####..................###..#..###########",
+    "..........####..####..####..####..####..####....####...................####...############",
+    "###.......####..####..####..####..####..####....####.....###...##.......#################.",
+    "#####....####...####..####..####..####...####....####..#####..####............#####.......",
+    ".############...####..####..####..####...#####...##########...####.............###........",
+    "...########......##....##....##....##......###.....######......##..............###........",
+    "........#..........................#...........................................###........",
+    "........#..........................#...........................................###........",
+    "...................................#..........................................#####.......",
+};
+#define SEEYOU_W    70
+#define SEEYOU_H    22
+static const char SEEYOU[SEEYOU_H][SEEYOU_W + 1] = {   /* See you 1987 in 2027 */
+    "...........#####......................................................",
+    "..........##...##.....................................................",
+    "..........##.......####...####.....##..##..####..##..##...............",
+    "...........#####..##..##.##..##....##..##.##..##.##..##...............",
+    "...............##.######.######....##..##.##..##.##..##...............",
+    "...............##.##.....##........##..##.##..##.##..##...............",
+    "..........##...##.##..##.##..##....##.###.##..##.##.###...............",
+    "...........#####...####...####......#####..####...#####...............",
+    ".......................................##.............................",
+    "...................................#####..............................",
+    "......................................................................",
+    "..##...####...####..######....##............####...####...####..######",
+    ".###..##..##.##..##.....##.................##..##.##..##.##..##.....##",
+    "####..##..##.##..##.....##....##.#####.........##.##.###.....##.....##",
+    "..##..##..##..####.....##.....##.##..##.......##..######....##.....##.",
+    "..##...#####.##..##....##.....##.##..##......##...###.##...##......##.",
+    "..##......##.##..##...##......##.##..##.....##....##..##..##......##..",
+    "..##..##..##.##..##...##......##.##..##....##.....##..##.##.......##..",
+    "#####..####...####....##......##.##..##....######..####..######...##..",
+    "......................#........#..................................#...",
+    "......................#...........................................#...",
+    "......................................................................",
+};
+#define FLAG_W    48
+#define FLAG_H    26
+static const char FLAG[FLAG_H][FLAG_W + 1] = {   /* the chequered flag; o is black */
+    ".#####..........................................",
+    "..###..........................####ooo..........",
+    "..###.....................ooo######oooooo#......",
+    "..#####................oooooo######oooooo####...",
+    "..#########........####oooooo######oooooo######.",
+    "..#########oooooo######oooooo##oooo###ooo######.",
+    "..#########oooooo######ooo###oooooo######o#####.",
+    "..###oo####oooooo############oooooo######oooo##.",
+    "..###oooooooooooo##oooo######oooooo######oooooo.",
+    "..###oooooo######oooooo######oo####ooo###oooooo.",
+    "..###oooooo######oooooo###ooo######oooooo#ooooo.",
+    "..#####oooo######oooooooooooo######oooooo####oo.",
+    "..###############oo####oooooo######oooooo######.",
+    "..#########oooooo######oooooo##oooo###ooo######.",
+    "..#########oooooo######ooo###oooooo######o#####.",
+    "..###oo####oooooo############oooooo######oooo##.",
+    "..###oooooooooooo##oooo######oooooo######oooooo.",
+    "..###oooooo######oooooo######oo..o....###oooooo.",
+    "..###oooooo######oooooo###.......o........ooooo.",
+    "..###..oooo######oooooo..........o...........oo.",
+    "..###......######oo.o...........................",
+    "..###...............o...........................",
+    "..###...........................................",
+    "..###...........................................",
+    "..###...........................................",
+    "..###...........................................",
+};
+typedef struct {
+    const char *px;                         /* h rows of w + 1 characters, # is paint, o black paint */
+    int w, h;
+    double size;                            /* its height on the wall, in units (30 are about 2.7 m) */
+    double wide;                            /* how much it is drawn out along the wall for good: it is read from afar, and
+                                             * what depends on the distance would seem to slide along the wall */
+    double foot;                            /* its lower edge above the road */
+    double slack;                           /* px it may be behind a bend and still be drawn, at the wall's end in sight */
+    double least;                           /* the height in px it is never smaller than */
+    double aspect;                          /* the part of its true width it is at least seen with, if there is room */
+    u32 paint;
+    u16 unit;                               /* where it is; 0: nowhere */
+    /* for the frame being drawn (plan_graffiti) */
+    bool drawn;
+    double u0, u1, flat, tall, x0, x1;      /* 1 / depth of its near and far edge; 0: as it lies on the wall .. 1: facing
+                                             * the car; height in px; the part of the screen it can be on */
+    float alpha, shown;                     /* shown: 0..1, how far it has faded in */
+} Graffiti;
+enum { GRAF_SMILEY, GRAF_WRITING, GRAF_GRANDMA, GRAF_WAY, GRAF_WIMPS, GRAF_SMILE, GRAF_SEEYOU, GRAF_FLAG, GRAF_N };
+static Graffiti graf[GRAF_N] = {
+    { .px = SMILEY[0], .w = GRAF_PX, .h = GRAF_PX, .size = 30.0, .wide = 1.0, .foot = 8.0, .slack = 3.0, .least = 5.0, .aspect = 0.55, .paint = 0xF2D21B },
+    { .px = WRITING[0], .w = TEXT_W, .h = TEXT_H, .size = 34.0, .wide = 1.8, .foot = 8.0, .slack = 1.0, .least = 6.0, .aspect = 0.3, .paint = 0x0C0C0C },
+    { .px = GRANDMA[0], .w = GRANDMA_W, .h = GRANDMA_H, .size = 30.0, .wide = 1.8, .foot = 8.0, .slack = 1.0, .least = 6.0, .aspect = 0.3, .paint = 0xF2D21B },
+    { .px = WAY[0], .w = WAY_W, .h = WAY_H, .size = 32.0, .wide = 1.8, .foot = 8.0, .slack = 1.0, .least = 6.0, .aspect = 0.3, .paint = 0x4DF0E0 },
+    { .px = WIMPS[0], .w = WIMPS_W, .h = WIMPS_H, .size = 32.0, .wide = 1.8, .foot = 8.0, .slack = 1.0, .least = 6.0, .aspect = 0.3, .paint = 0xFFC4EC },
+    { .px = SMILE[0], .w = SMILE_W, .h = SMILE_H, .size = 30.0, .wide = 1.8, .foot = 8.0, .slack = 1.0, .least = 6.0, .aspect = 0.3, .paint = 0xF4F4F4 },
+    { .px = SEEYOU[0], .w = SEEYOU_W, .h = SEEYOU_H, .size = 32.0, .wide = 1.8, .foot = 8.0, .slack = 1.0, .least = 6.0, .aspect = 0.3, .paint = 0xB4FF3C },
+    { .px = FLAG[0], .w = FLAG_W, .h = FLAG_H, .size = 40.0, .wide = 1.8, .foot = 8.0, .slack = 1.0, .least = 6.0, .aspect = 0.3, .paint = 0xF4F4F4 },
+};
+#define GRAF_LOPSIDED 2.0                   /* px */
+#define GRAF_FAR   70                       /* seen from so many units away (235 m) at most */
 static u32 own_seed;
 
 /* The renderer's own random numbers: the simulation's (rand8) must not change. */
@@ -1788,15 +2020,152 @@ static u32 own_rand(void)
     return own_seed >> 16 & 0x7FFF;
 }
 
-static void draw_graffiti(int b0, int b1)
+/* A place on the stage's longest stretch with three lanes (the Amiga's wide roads; the PC's road has the same records),
+ * where the wall is far enough from the car for a good look at it. It starts a little later: where the road becomes
+ * wide the wall steps back and hides what comes next. 0: there is no such stretch. */
+static u16 wide_place(u16 from, u16 to)
 {
-    int i = (s16)(u16)(graf_unit - base_pos);
-    if (!graf_unit || i < 1 || i + 2 >= nrows) return;
-    const double half = GRAF_SIZE / 2, zc = rows[i].Z, z0 = zc - half, z1 = zc + half;
-    const u32 paint = 0xF2D21B;
+    int start = 0, best = 0, blen = 0;
+    bool wide = false;
+    for (int u = from; u <= to; u++) {
+        u8 b = DSB((u16)u);
+        if (b < 0x6E && REC(b, 0) != 0xFF) {
+            bool w = (REC(b, 0) & 15) >= 9;                /* twice the usual right half */
+            if (w && !wide) start = u;
+            wide = w;
+        }
+        if (wide && u - start > blen) { best = start; blen = u - start; }
+    }
+    return blen < 100 ? 0 : (u16)(best + 50 + own_rand() % (u32)(blen - 65));
+}
+
+/* A place in the stage's longest gentle left bend, or in one of them if there are several: there the wall turns towards
+ * the car, while in a right bend it hides its own far part, and in a sharp left one the place comes into view late. Not
+ * far into the bend, or it would be left of the screen at first. 0: there is no such bend. */
+static u16 left_bend_place(u16 from, u16 to)
+{
+    int best[16], n = 0, blen = 60, start = 0, last = 0, sum = 0;
+    for (int u = from; u <= to + 1; u++) {
+        u8 b = u <= to ? DSB((u16)u) : 0xFF;
+        int turn = b < 0x6E ? (s8)REC(b, 1) : 0;                  /* quarters of a degree, < 0 to the left */
+        if (start && (turn > 0 || u - last > 12 || u > to)) {     /* a short straight does not end it */
+            int len = last - start;
+            if (-sum <= 4 * len && len >= blen) {                 /* a degree a unit at most */
+                if (len > blen) n = 0;
+                blen = len;
+                if (n < 16) best[n++] = start;
+            }
+            start = 0;
+        }
+        if (turn >= 0) continue;
+        if (!start) { start = u; sum = 0; }
+        last = u;
+        sum += turn;
+    }
+    if (!n) return 0;
+    int at = best[own_rand() % (u32)n];
+    return (u16)(at + 35 + own_rand() % 21u);
+}
+
+/* A place shortly before the stage's first radar trap that is there on every drive (sim_spawn_object: the trap is 0x28
+ * units behind its record, which holds the odds; it measures over the last 8 units before it). 0: there is none. */
+static u16 radar_place(u16 from, u16 to)
+{
+    for (int u = from + 60; u + 0x28 <= to; u++) {
+        u8 b = DSB((u16)u);
+        if (b < 0x6E && REC(b, 3) == 1) return (u16)(u + 0x28 - 20 - own_rand() % 5u);
+    }
+    return 0;
+}
+
+/* The screen x of the rock face's foot at depth z. */
+static double wall_x(double z)
+{
+    int n = 0;
+    while (n + 2 < nrows && rows[n + 1].Z < z) n++;
+    const Row *a = &rows[n], *b = &rows[n + 1];
+    double t = (1 / a->Z - 1 / z) / (1 / a->Z - 1 / b->Z);
+    double xa = a->sx + (a->wr + 0.25) * a->hw, xb = b->sx + (b->wr + 0.25) * b->hw;
+    return xa + (xb - xa) * t;
+}
+
+/* Beside the road the wall is seen almost edge on: a picture 55 units ahead would be half a pixel wide. So it is drawn
+ * out along the wall as far as it takes to be recognized, like the writing on a road, and gets its own shape back as
+ * the car comes closer. */
+static void plan_graffito(Graffiti *g, double dt)
+{
+    int i = (s16)(u16)(g->unit - base_pos), last = nrows - 2 < GRAF_FAR ? nrows - 2 : GRAF_FAR;
+    g->drawn = false;
+    if (!g->unit || i < 1 || i >= last) { g->shown = 0; return; }
+    double zc = rows[i].Z, half = g->size * g->wide * g->w / g->h / 2, uc = 1 / zc;
+    g->tall = g->size * 180.0 / zc;
+    if (g->tall < g->least) g->tall = g->least;
+    double u0 = 1 / (zc - half < 20 ? 20 : zc - half), u1 = 1 / (zc + half), near = 1 / rows[8].Z;
+    /* in a right bend the wall hides its own far part: the last row in sight, and whether the picture's place is */
+    int seen = 1;
+    double edge = 1e9;
+    for (int n = 1; n < nrows - 1; n++) {
+        double x = rows[n].sx + (rows[n].wr + 0.25) * rows[n].hw;
+        if (x >= edge) break;
+        edge = x;
+        seen = n;
+    }
+    bool hidden = i > seen && wall_x(zc) > edge + g->slack;
+    double far = 1 / rows[seen].Z;
+    if (!hidden && uc < far) {
+        double d = u0 - u1;
+        u1 = uc = far;
+        u0 = far + d;
+    }
+    double want = g->aspect * g->tall * g->w / g->h;
+    g->flat = 0;
+    if (!hidden && u0 < near && fabs(wall_x(1 / u0) - wall_x(1 / u1)) < want) {
+        double natural = u0 - u1, step = natural * 0.1;
+        for (int k = 0; k < 400 && u0 < near && fabs(wall_x(1 / u0) - wall_x(1 / u1)) < want; k++) {
+            /* the same to both sides, so that its middle stays where it is on the wall; where the wall ends behind
+             * it, no further to the front than a pixel or two */
+            if (u1 <= far && fabs(wall_x(1 / u0) - wall_x(zc)) >= fabs(wall_x(1 / u1) - wall_x(zc)) + GRAF_LOPSIDED) break;
+            u0 += step;
+            if (u1 > far) u1 = u1 - step > far ? u1 - step : far;
+            step *= 1.03;
+        }
+        if (u1 < far && far < uc) u1 = far;
+        if (u0 > near) u0 = near;
+        g->flat = (u0 - u1) / natural - 1;
+        g->flat = g->flat > 1 ? 1 : g->flat < 0 ? 0 : g->flat;
+    }
+    g->shown = hidden ? 0 : g->shown + dt / 0.5 > 1 ? 1 : g->shown + (float)(dt / 0.5);
+    g->alpha = 0.88f * g->shown;
+    g->u0 = u0;
+    g->u1 = u1;
+    double lo = 1e9, hi = -1e9;
+    for (int k = 0; k <= 16; k++) {
+        double x = wall_x(1 / (u1 + (u0 - u1) * k / 16));
+        if (x < lo) lo = x;
+        if (x > hi) hi = x;
+    }
+    double lean = 0.5 * (g->size + g->foot) * 180.0 * u0 + 8;     /* the face leans, and its edge is uneven */
+    g->x0 = lo - lean;
+    g->x1 = hi + lean;
+    g->drawn = g->alpha > 0;
+}
+
+static void plan_graffiti(uint64_t now)
+{
+    static uint64_t last;
+    double dt = (double)(now - last) / 1e9;
+    last = now;
+    for (int k = 0; k < GRAF_N; k++) plan_graffito(&graf[k], dt);
+}
+
+static void draw_graffito(const Graffiti *g, int b0, int b1)
+{
+    int i = (s16)(u16)(g->unit - base_pos);
+    double z0 = 1 / g->u0, z1 = 1 / g->u1;
+    int c0 = g->x0 < 0 ? 0 : ss_col(g->x0), c1 = g->x1 > 319 ? RW : ss_col(g->x1);
     for (int r = b0; r < b1; r++) {
         double y = row_y(r);
-        for (int c = RW / 3; c < RW; c++) {
+        for (int c = c0; c < c1; c++) {
             size_t p = (size_t)r * RW + c;
             double z = zbuf[p];
             if (mat[p] != 2 || z <= z0 || z >= z1 || z <= rows[0].Z + 0.01) continue;
@@ -1805,12 +2174,24 @@ static void draw_graffiti(int b0, int b1)
             while (n + 1 < nrows - 1 && rows[n + 1].Z <= z) n++;
             const Row *a = &rows[n], *b = &rows[n + 1];
             double t = (1 / a->Z - 1 / z) / (1 / a->Z - 1 / b->Z);
-            double up = (a->sy + (b->sy - a->sy) * t - y) * z / 180.0 - GRAF_FOOT;
-            int gx = (int)((z1 - z) / GRAF_SIZE * GRAF_PX), gy = (int)floor((1 - up / GRAF_SIZE) * GRAF_PX);
-            if (gx < 0 || gx >= GRAF_PX || gy < 0 || gy >= GRAF_PX || GRAFFITI[gy][gx] != '#') continue;
-            col[p] = blend(col[p], hazed(paint, z), 0.85f);
+            double high = g->size * 180.0 / z;             /* px: by its depth, or the same all over */
+            high += (g->tall - high) * g->flat;
+            if (high < g->least) high = g->least;
+            double up = (a->sy + (b->sy - a->sy) * t - y) / high - g->foot / g->size;
+            double along = (z1 - z) / (z1 - z0);
+            along += ((1 / z - g->u1) / (g->u0 - g->u1) - along) * g->flat;
+            int gx = (int)(along * g->w), gy = (int)floor((1 - up) * g->h);
+            if (gx < 0 || gx >= g->w || gy < 0 || gy >= g->h) continue;
+            char dot = g->px[gy * (g->w + 1) + gx];
+            if (dot == '.') continue;
+            col[p] = blend(col[p], blend(dot == 'o' ? 0x0C0C0C : g->paint, C_HAZE, 0.4f * haze_of(z)), g->alpha);
         }
     }
+}
+
+static void draw_graffiti(int b0, int b1)
+{
+    for (int k = 0; k < GRAF_N; k++) if (graf[k].drawn) draw_graffito(&graf[k], b0, b1);
 }
 
 static void sort_objects(void) { qsort(items, (size_t)nitems, sizeof items[0], item_cmp); }
@@ -2263,14 +2644,16 @@ static void crash_clear(void)
 /* The car's number for hood_make: CARS.TXT's order can be changed, so by the name. */
 static int hood_car(void)
 {
-    static const char FIRST[] = "clprv";                   /* counta, lotus, p911t, rossa, vette */
+    static const char FIRST[] = "clprvx";                  /* counta, lotus, p911t, rossa, vette, xj220 */
     const char *n = (const char *)mp(DGROUP, DSW((u16)(DS_g_carNames + DSS(DS_g_selectedCar) * 2)));
     const char *p = *n ? strchr(FIRST, *n | 0x20) : NULL;
     return p ? (int)(p - FIRST) : 3;
 }
 
+u32 enh_car_colour(int shade) { return hood_colour(hood_car(), amiga_dash_active(), shade); }
+
 /* Where the Amiga's dashboards begin beside the steering wheel (the EGA ones all at the window's edge). */
-static const u8 AMIGA_DASH_ROW[5] = { 112, 111, 115, 111, 108 };
+static const u8 AMIGA_DASH_ROW[6] = { 112, 111, 115, 111, 108, 110 };
 
 void enh_stage_begin(void)
 {
@@ -2300,8 +2683,39 @@ void enh_stage_begin(void)
     bugs_clear();
     own_seed ^= (u32)host_time_ns();
     int len = (int)stage_end - (int)world_pos;            /* the graffiti: not right at the start or the end */
-    bool here = DSW(DS_g_stage) == 1 || DSW(DS_g_stage) == 4;
-    graf_unit = here && len > 600 ? (u16)(world_pos + 200 + own_rand() % (u32)(len - 400)) : 0;
+    static const s8 SPRAYED[5][2] = {                     /* by stage; -1: none */
+        { GRAF_GRANDMA, -1 }, { GRAF_SMILEY, GRAF_WRITING }, { GRAF_WAY, -1 }, { GRAF_SMILE, -1 }, { GRAF_SMILEY, GRAF_WIMPS } };
+    for (int k = 0; k < GRAF_N; k++) graf[k].unit = 0;
+    if (len > 600 && DSW(DS_g_stage) < 5) {
+        const s8 *on = SPRAYED[DSW(DS_g_stage)];
+        if (on[0] >= 0) graf[on[0]].unit = (u16)(world_pos + 200 + own_rand() % (u32)(len - 400));
+        if (on[1] >= 0)
+            do graf[on[1]].unit = (u16)(world_pos + 200 + own_rand() % (u32)(len - 400));
+            while (abs((s16)(u16)(graf[on[1]].unit - graf[on[0]].unit)) < (len > 760 ? 120 : 60));   /* one at a time in view */
+        if (graf[GRAF_WRITING].unit && len > 2800) {       /* a good mile before the end, where a left bend begins */
+            graf[GRAF_WRITING].unit = (u16)(world_pos + 2275 + own_rand() % 16u);
+            while (abs((s16)(u16)(graf[GRAF_SMILEY].unit - graf[GRAF_WRITING].unit)) < 120)
+                graf[GRAF_SMILEY].unit = (u16)(world_pos + 200 + own_rand() % (u32)(len - 400));
+        }
+        u16 u = graf[GRAF_GRANDMA].unit ? wide_place(world_pos, stage_end) : 0;
+        if (u) graf[GRAF_GRANDMA].unit = u;
+        u = graf[GRAF_WAY].unit ? left_bend_place(world_pos, stage_end) : 0;
+        if (u) graf[GRAF_WAY].unit = u;
+        if (graf[GRAF_SMILE].unit) graf[GRAF_SMILE].unit = radar_place(world_pos, stage_end);   /* or none: it would lie */
+        u = graf[GRAF_WIMPS].unit ? left_bend_place(world_pos, stage_end) : 0;
+        if (u) {
+            graf[GRAF_WIMPS].unit = u;
+            if (len > 3200) {                              /* places on this stage's road that are in sight from afar */
+                graf[GRAF_SEEYOU].unit = (u16)(world_pos + 2549 + own_rand() % 31u);     /* the last straight */
+                graf[GRAF_FLAG].unit = (u16)(world_pos + 3174 + own_rand() % 5u);        /* the last left bend */
+            }
+            for (int k = GRAF_WIMPS; k < GRAF_N; k++)      /* the smiley keeps away from all of them */
+                if (graf[k].unit && abs((s16)(u16)(graf[GRAF_SMILEY].unit - graf[k].unit)) < (len > 760 ? 120 : 60)) {
+                    graf[GRAF_SMILEY].unit = (u16)(world_pos + 200 + own_rand() % (u32)(len - 400));
+                    k = GRAF_WIMPS - 1;
+                }
+        }
+    }
     dirty = true;
 }
 
@@ -2311,7 +2725,7 @@ void enh_stage_end(void)
     amiga_dash_end();
     crash_clear();
     bugs_clear();
-    graf_unit = 0;
+    for (int k = 0; k < GRAF_N; k++) graf[k].unit = 0;
     hood_flat_off();
     cache_clear();
     amimg_clear();
@@ -2414,7 +2828,7 @@ void enh_crash_sequence(void)
         dirty = true;
     }
     host_set_frame_rate(fr);
-    if (DSW(DS_g_lives) != 1) wait_fire_button();
+    /* the original's wait for the fire button is lives_wait(), in run_stage */
 }
 
 void enh_cover_sprite(FarPtr mask)

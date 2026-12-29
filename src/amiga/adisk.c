@@ -1,5 +1,7 @@
 /* The game disk: see adisk.h. */
 #include "adisk.h"
+#include "abridge.h"
+#include "../xj220.h"
 
 #include <SDL3/SDL.h>
 #include <stdio.h>
@@ -289,7 +291,15 @@ u8 *adisk_read(const char *name, u32 *size)
     char *path = save_path(name);                              /* a file saved earlier wins over the disk's */
     u8 *saved = path ? load_host_file(path, size) : NULL;
     SDL_free(path);
-    return saved ? saved : read_original(name, size);
+    if (saved) return saved;
+    u8 *data = read_original(name, size);
+    if (data) return data;
+    if (!strncmp(name, "df0:", 4)) name += 4;
+    if (!SDL_strcasecmp(name, XJ220_AMIGA_NAME "gas")) return xj220_gas_picture(size);
+    path = xj220_path(name);                                   /* ENH: the car shipped with the program */
+    data = path ? load_host_file(path, size) : NULL;
+    SDL_free(path);
+    return data;
 }
 
 int adisk_reset(const char *name)

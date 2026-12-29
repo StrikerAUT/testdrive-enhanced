@@ -1,6 +1,7 @@
 /* scene_render: cockpit — gear box, radar detector, steering wheel, wheel marker, instruments.
  * Port of TDEGA image 0x351A..0x38EA (port/spec/scene_render.md §4.8). */
 #include "scene.h"
+#include "flow.h"
 #include "../platform/timer.h"
 
 /* 0x38CD draw_digit (BL = digit, DX = screen x): OR blit DIGITS[BL] at (x - inst_x, 0x20). */
@@ -9,6 +10,16 @@ static void draw_digit(u8 bl, u16 dx)
     dx = (u16)(dx - DSW(DS_inst_x));
     u16 bx = (u16)((u16)bl << 2);                    /* digits >= 15 read past the table (as the asm) */
     blit_or_hot(scene_ds_far((u16)(DS_digit_handles + bx)), (s16)dx, 0x20);
+}
+
+/* ENH: where the gear knob is drawn. The car files put its three columns at 272, 284 and 296; the slots of the two open
+ * gates are drawn elsewhere: the Testarossa's at 265, 279 and 293, the Countach's at 267, 279 and 291. */
+static u16 knob_on_gate(u16 x)
+{
+    char car = flow_car_name(DSS(DS_g_selectedCar))[0];
+    if (car == 'r' || car == 'R') return (u16)(x - 7 + ((s16)x - 272) / 6);
+    if (car == 'c' || car == 'C') return (u16)(x - 5);
+    return x;
 }
 
 /* 0x351A draw_gear_box */
@@ -37,7 +48,7 @@ redraw:
     gfx_select_target(far_make(CODE_SEG, DSW(DS_buf_desc_c)));
     blit_copy_hot(scene_ds_far(0x1393), 0, 0);                           /* CAR gbox */
     {
-        s16 x = (s16)(u16)(DSW(DS_knob_x) - DSW(DS_gbox_x));
+        s16 x = (s16)(u16)(knob_on_gate(DSW(DS_knob_x)) - DSW(DS_gbox_x));
         s16 y = (s16)(u16)(DSW(DS_knob_y) - DSW(DS_gbox_y));
         blit_and_clip_hot(scene_ds_far(0x139B), x, y);                   /* gnab */
         blit_or_clip_hot(scene_ds_far(0x1397), x, y);                    /* gnob, same stacked x,y */

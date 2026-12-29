@@ -7,6 +7,7 @@
 #include <string.h>
 
 #include "keybind.h"
+#include "xj220.h"
 
 #define AUDIO_RATE 44100
 #define AUDIO_AMPLITUDE 5000
@@ -187,9 +188,12 @@ static void shot(void)
     SDL_DestroySurface(s);
 }
 
+static void (*overlay)(u32 *, int, int);
+
 static void present(void)
 {
     if (!texture) return;
+    if (overlay) overlay(frame, frame_w, frame_h);
     shot();
     SDL_UpdateTexture(texture, NULL, frame, frame_w * 4);
     SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);
@@ -201,6 +205,20 @@ static void present(void)
 
 static Uint64 last_present_ns;
 static bool repaint;  /* the window changed size or mode: present the unchanged frame again */
+
+void host_set_overlay(void (*draw)(u32 *, int, int))
+{
+    overlay = draw;
+    repaint = true;
+}
+
+static int continue_key;
+int host_take_continue(void)
+{
+    int k = continue_key;
+    continue_key = 0;
+    return k;
+}
 
 void host_present_now(void)
 {
@@ -506,6 +524,11 @@ static void process_events(void)
                     SDL_SetWindowFullscreen(window, !(SDL_GetWindowFlags(window) & SDL_WINDOW_FULLSCREEN));
                 break;
             }
+            if (!ev.key.repeat) {
+                SDL_Keycode k = ev.key.key;
+                if (k == SDLK_ESCAPE) continue_key = -1;
+                else if (k == SDLK_SPACE || k == SDLK_RETURN || k == SDLK_KP_ENTER) continue_key = 1;
+            }
             if (key_hook && key_hook(ev.key.scancode, ev.key.mod, true, ev.key.repeat)) break;
             if (kb_active()) {                      /* PORT: key bindings while driving */
                 bool drop;
@@ -522,6 +545,10 @@ static void process_events(void)
         case SDL_EVENT_WINDOW_LEAVE_FULLSCREEN:
         case SDL_EVENT_WINDOW_EXPOSED:
             repaint = true;
+            break;
+        case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
+            if (ev.gbutton.button == SDL_GAMEPAD_BUTTON_SOUTH || ev.gbutton.button == SDL_GAMEPAD_BUTTON_EAST
+                || ev.gbutton.button == SDL_GAMEPAD_BUTTON_START) continue_key = 1;
             break;
         case SDL_EVENT_GAMEPAD_ADDED:
             if (!gamepad) gamepad = SDL_OpenGamepad(ev.gdevice.which);
@@ -589,7 +616,7 @@ char *host_game_path(const char *name, bool create)
     if (found) { SDL_free(direct); return found; }
     if (create) return direct;
     SDL_free(direct);
-    return NULL;
+    return xj220_path(name);                              /* ENH: the car shipped with the program */
 }
 
 void host_free(void *p)

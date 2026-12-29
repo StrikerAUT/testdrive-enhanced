@@ -42,6 +42,8 @@ typedef struct {
 typedef struct {
     int w, h;
     u16 palette[32];               /* the CMAP, 12-bit 0RGB */
+    int split;                     /* the first line in palette2 (CMP2: the petrol stations), 0 = none */
+    u16 palette2[32];
     u8 *index;                     /* colour index per pixel */
     u32 *px;                       /* XRGB */
 } AmigaPicture;
@@ -52,6 +54,8 @@ u32 amiga_rgb(u16 c12);                    /* 12-bit 0RGB to XRGB8888 */
 const AmigaImage *amiga_image(const char *file, const char *name, const u16 *palette);
 /* An IFF ILBM picture of the disk ("Cars/P911tDash"), or NULL. */
 const AmigaPicture *amiga_picture(const char *file);
+/* The petrol station with the Jaguar XJ220 (../xj220.h) as an ILBM file: the station from the disk's pictures. */
+u8 *xj220_gas_picture(u32 *size);
 void amiga_images_free(void);
 /* A file of the disk, unpacked, in a malloc'd buffer (free it), or NULL. */
 u8 *amiga_file(const char *name, u32 *size);

@@ -5,6 +5,7 @@
 #include "../aport.h"
 #include "../asymbols.h"
 #include "../platform/platform.h"
+#include "../../xj220.h"
 
 /* 0x10402: advance *pp past the next '\n' (stops on the NUL); returns the new *pp. */
 APTR skip_line(APTR *pp)
@@ -45,6 +46,22 @@ void load_cars_txt(s16 load)
         /* Bug 11 (README): the original always zeroes next[-1], which is the last character of a last line
          * without '\n' (skip_line stopped on the NUL). Fixed: only a '\n' is zeroed. */
         if (g_original_bugs || rd8(next - 1) == '\n') wr8(next - 1, 0);
+    }
+    /* ENH: the Jaguar XJ220 at the end, unless the disk has it (the tables hold 20 cars) */
+    s16 k = DS16(D_g_numCars);
+    bool listed = k >= 20 || !xj220_available();
+    for (s16 i = 0; i < k && !listed; i++) {
+        char name[32];
+        amem_cstr(D32(D_g_carNames + 4 * (u32)(u16)i), name, sizeof name);
+        listed = xj220_is(name);
+    }
+    if (!listed) {
+        static APTR xj;                                 /* free_mem(-1) at exit */
+        if (!xj && (xj = alloc_public(sizeof XJ220_AMIGA_NAME)) != 0) amem_put(xj, XJ220_AMIGA_NAME, sizeof XJ220_AMIGA_NAME);
+        if (xj) {
+            SETD32(D_g_carNames + 4 * (u32)(u16)k, xj);
+            SETD16(D_g_numCars, k + 1);
+        }
     }
 }
 

@@ -11,8 +11,9 @@
 #include "paula.h"
 #include "platform/audio.h"
 #include "platform/audio_drive.h"
+#include "../xj220.h"
 
-#define D_car_sound_flag  0x192A      /* car record +006: 1 = the turbo cars (P911T, Lotus) */
+#define D_car_sound_flag  0x192A      /* car record +006: 1 = the turbo cars (P911T, Lotus); 2 = the XJ220 */
 #define FADE_S            2.4         /* engine_sound_fade_out: 144 vertical blanks */
 
 /* The variables the sounds read; the Amiga's screens use them too, so they are put back after the drive. */
@@ -38,6 +39,7 @@ bool amiga_drive_sound_start(int car)
     u8 *rec = amiga_file(name, &size);
     SETD16(D_car_sound_flag, rec && size >= 8 ? rec[6] << 8 | rec[7] : 0);
     free(rec);
+    if (xj220_is(amiga_car_file(car))) SETD16(D_car_sound_flag, 2);
 
     SETD16(D_rpm, 800);
     SETD16(D_speed, 0);

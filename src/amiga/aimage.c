@@ -135,7 +135,7 @@ const AmigaImage *amiga_image(const char *file, const char *name, const u16 *pal
 /* ---- IFF ILBM pictures */
 
 typedef struct { char file[48]; AmigaPicture pic; bool tried; } CachedPic;
-static CachedPic pictures[16];
+static CachedPic pictures[32];
 static int npictures;
 
 const AmigaPicture *amiga_picture(const char *file)
@@ -164,6 +164,10 @@ const AmigaPicture *amiga_picture(const char *file)
             ncol = (int)(len / 3) > 32 ? 32 : (int)(len / 3);
             for (int i = 0; i < ncol; i++)
                 c->pic.palette[i] = (u16)((ck[3 * i] >> 4) << 8 | (ck[3 * i + 1] >> 4) << 4 | (ck[3 * i + 2] >> 4));
+        } else if (!memcmp(d + p, "CMP2", 4) && len >= 4) {
+            c->pic.split = be16(ck);
+            for (u32 i = 0; i < 32 && 4 + 3 * i + 2 < len + 4 && p + 8 + 4 + 3 * i + 2 < size; i++)
+                c->pic.palette2[i] = (u16)((ck[4 + 3 * i] >> 4) << 8 | (ck[5 + 3 * i] >> 4) << 4 | (ck[6 + 3 * i] >> 4));
         } else if (!memcmp(d + p, "BODY", 4)) {
             body = ck;
             body_len = len;

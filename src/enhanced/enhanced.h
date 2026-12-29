@@ -10,6 +10,7 @@ void enh_stage_end(void);         /* overlay off (stage left, or a full-screen p
 void enh_life_reset(void);        /* after reset_car_state(): snap smoothed values */
 void enh_frame(void);             /* after present_road_buffer(): render the road window */
 void enh_gear_box(void);          /* draw_gear_box() with its frame-counted close delay kept at 8 Hz */
+u32  enh_car_colour(int shade);  /* the driven car's body, dark 0 to light 6, as its bonnet */
 void enh_crash_sequence(void);    /* replaces crash_windscreen_sequence() */
 /* AMIGA vehicles in the mirror (draw_road_mirror): begin empties their layer; a car (type 0..9, its CAR_ART
  * look, one of the five traffic sizes) is drawn on it instead of the EGA sprite, false if it can't be; an EGA sprite drawn after it

@@ -16,13 +16,16 @@ Based on [kylofon's Test Drive Enhanced](https://github.com/kylofon/testdrive-en
 * The Amiga's engine sound while driving, instead of the PC speaker's.
 * The Amiga's high-score table and name entry, with the back of your car, and a button to reset the high scores.
 * A Corvette that revs up to 8200 rpm, pulls harder in fourth gear and skids a little sooner.
-* A strip of the bonnet in view while driving, in the shape and colour of each of the five cars.
-* The Amiga's insects on the windscreen at high speed, and a rare smiley sprayed on the rock face.
+* A sixth car to drive, the Jaguar XJ220, in the PC and the Amiga version (its files are in `assets/xj220` beside the program).
+* A strip of the bonnet in view while driving, in the shape and colour of each car.
+* The Amiga's insects on the windscreen at high speed, and graffiti on the rock face:
+  a rare smiley, a snail, a speed camera, a chequered flag and a line of writing on every stage.
 * A dented bonnet in the car's colour after a crash, and a fall down the hillside before the windscreen breaks.
 * The Amiga's ending, and an Amiga projection you can drive with.
 
 | | |
 |---|---|
+| ![Jaguar XJ220, PC](docs/screenshots/xj220-pc.png) The Jaguar XJ220 in the PC version | ![Jaguar XJ220, Amiga](docs/screenshots/xj220-amiga.png) And in the Amiga version |
 | ![Crash into the Jeep](docs/screenshots/jeep-crash.png) The Jeep, and what is left of the bonnet | ![Off the road](docs/screenshots/cliff-fall.png) Off the road on the left |
 | ![Insects on the windscreen](docs/screenshots/insects.png) The Amiga's insects on the windscreen (more than usual) | ![Smiley](docs/screenshots/smiley.png) The smiley on the rock face |
 | ![The Porsche's bonnet](docs/screenshots/bonnet-porsche.png) The bonnet in view, here the Porsche's | ![All five bonnets](docs/screenshots/bonnets.png) Countach, Lotus, Porsche, Testarossa and Corvette, Amiga and PC |
@@ -104,6 +107,7 @@ Or `make run GAME_DIR=Game SCALE=3`.
 | `--frame-rate FPS` | Drawing rate while driving (default 60, `0` = unpaced) |
 | `--sprite-detail max\|auto` | Sprite sizes: `max` (default) the most detailed sprite everywhere, `auto` chosen by distance |
 | `--bios-keys` | Original keyboard behaviour for driving: keys act only through key repeat (see below) |
+| `--no-rumble` | No tyre rumble at the edge of the road and no thump over the things lying on it, like the original |
 | `--no-siren` | No police siren, like the original (by default the police car sounds one while it chases you) |
 | `--fullscreen` | Start in full screen |
 | `--keys NAME=CODE,...` | Key bindings while driving (the launcher's Game settings > Key bindings; names in `src/keybind.c`) |
@@ -125,6 +129,7 @@ features** and the **Key bindings**. See [`launcher/README.md`](launcher/README.
 
 * Arrow keys / numeric keypad: steer, accelerate, brake and shift through the gear gate, as in the original.
 * Esc: quit the current drive or menu.
+* After a crash a box shows the lives left: Space, Enter or a gamepad button (A, B, Start) drives on.
 * Ctrl-J / Ctrl-K: joystick / keyboard control. A connected gamepad acts as the joystick (left stick or
   D-pad, A = fire).
 * Ctrl-Q / Ctrl-S: sound off / on.
@@ -136,7 +141,9 @@ features** and the **Key bindings**. See [`launcher/README.md`](launcher/README.
 
 * **Resolution:** the road is drawn at 4× the original resolution by default, with smoothed edges. The cockpit,
   mirror and sprites keep their original pixel art, scaled up.
-* **Draw distance:** 120 road rows instead of 40. The road and cliffs get lighter and hazier in the distance.
+* **Draw distance:** 126 road rows instead of 40. The road and cliffs get lighter and hazier in the distance. Oncoming
+  cars and the cars ahead appear about 85 m earlier than in the original, the things on the road 50 m; there are no more
+  of them.
 * **Smooth motion:** 60 fps instead of 8. The road, the traffic and the scenery move continuously instead of
   stepping with the simulation, and steering drift is smoothed. The rows nearest the car keep straight edges.
 * **Horizon:** on the open side, a horizon below eye level with mountains above it and a valley floor below it
@@ -151,7 +158,7 @@ features** and the **Key bindings**. See [`launcher/README.md`](launcher/README.
 * **Speedometer:** the needle follows the car past 160 mph. The original stops it at 160, although the
   Countach and Testarossa reach about 172 and 175 mph and their dials go to 200.
 * **Timing:** the gear-shift panel close delay and the windscreen crash animation keep the original 8 fps timing.
-  The driving model is unchanged, except for the Corvette's engine and grip (see the changelog). For example, the brake does nothing while the tyres are skidding, as in the original.
+  The driving model is unchanged, except for the Corvette's engine and grip and the added Jaguar XJ220 (see the changelog). For example, the brake does nothing while the tyres are skidding, as in the original.
 * **Removed:** copy protection, the TD.EXE launcher password, and Hercules / CGA modes.
 * **Missing SCORES:** starts with an empty table instead of exiting.
 * **Extended-ASCII keys:** ignored instead of crashing.
@@ -188,6 +195,12 @@ are in `licenses/amiga-topaz/`.
 ## Support
 
 https://buymeacoffee.com/krzysztofkania
+
+### Tyre sounds
+
+The tyres rumble quietly on the gravel just before the car hits the rock or goes over the drop: louder the closer it
+is, faster with its speed. Running over one of the small things on the road gives a dull thump per axle. The game
+generates both sounds itself; `--no-rumble` turns them off.
 
 ### Police
 

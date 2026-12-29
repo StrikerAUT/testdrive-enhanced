@@ -8,6 +8,7 @@
  *   --sprite-detail max (default): the most detailed sprite of every car and object at every distance;
  *                auto: the sprite scale chosen by distance
  *   --no-siren  the police car has no siren, like the original (default: it has one)
+ *   --no-rumble  no tyre sounds at the edge of the road and over the things on it, like the original
  *   --bios-keys driving keys act only through key repeat, exactly like the original (default: held keys)
  *   --keys      key bindings while driving, "name=code,..." for the actions not on their default keys (the
  *               launcher's Game settings > Key bindings; keybind.c)
@@ -35,6 +36,7 @@
 #include "keybind.h"
 #include "mem.h"
 #include "enhanced/enhanced.h"
+#include "enhanced/rumble.h"
 #include "enhanced/siren.h"
 #include "platform/gfx.h"
 
@@ -44,7 +46,7 @@ static int usage(const char *prog)
 {
     fprintf(stderr,
             "usage: %s [--game-dir DIR] [--scale N] [--fullscreen] [--res-scale N] [--frame-rate FPS]\n"
-            "          [--sprite-detail max|auto] [--bios-keys] [--no-siren] [--keys NAME=CODE,...]\n"
+            "          [--sprite-detail max|auto] [--bios-keys] [--no-siren] [--no-rumble] [--keys NAME=CODE,...]\n"
             "          [--amiga all|intro,menu,dashboards,music,engine,projection,sky,cliffs,traffic,vehicles,cops,wide-roads,signs]\n"
             "          [--amiga-disk PATH] [--reset-scores] [--check]\n", prog);
     return 2;
@@ -82,6 +84,7 @@ int main(int argc, char **argv)
         else if (!strcmp(a, "--reset-scores")) reset = true;
         else if (!strcmp(a, "--bios-keys")) host_set_held_keys(false);
         else if (!strcmp(a, "--no-siren")) siren_enabled = false;
+        else if (!strcmp(a, "--no-rumble")) rumble_enabled = false;
         else if (!strcmp(a, "--frame-rate") && v) { host_set_frame_rate(atoi(v)); rate_set = true; i++; }
         else if (!strcmp(a, "--sprite-detail") && v && !strcmp(v, "max")) { enh_sprite_detail_max = true; i++; }
         else if (!strcmp(a, "--sprite-detail") && v && !strcmp(v, "auto")) { enh_sprite_detail_max = false; i++; }

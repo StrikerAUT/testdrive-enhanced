@@ -36,6 +36,11 @@ if(WIN32)
         COMMAND_EXPAND_LISTS)
 endif()
 
+# The Jaguar XJ220's files (src/xj220.h) beside the program.
+add_custom_command(TARGET testdrive-enhanced POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_CURRENT_SOURCE_DIR}/assets/xj220/pc $<TARGET_FILE_DIR:testdrive-enhanced>/assets/xj220/pc
+    COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_CURRENT_SOURCE_DIR}/assets/xj220/amiga $<TARGET_FILE_DIR:testdrive-enhanced>/assets/xj220/amiga)
+
 # The game's launcher ("Test Drive Enhanced"): the version (PC or Amiga), the game folders, the options and the
 # Amiga features; built beside testdrive-enhanced.exe. It needs wxWidgets 3.2 (MSYS2:
 # mingw-w64-x86_64-wxwidgets3.2-msw) and a C++17 compiler.

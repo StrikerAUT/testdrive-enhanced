@@ -6,9 +6,12 @@
 
 #include "flow.h"
 #include "../host.h"
+#include "../xj220.h"
 #include "../keybind.h"
 #include "sim_amiga.h"
 #include "../enhanced/enhanced.h"
+#include "../enhanced/lives.h"
+#include "../enhanced/rumble.h"
 #include "../enhanced/siren.h"
 #include "../enhanced/enh_amiga_ending.h"
 #include "../platform/gfx.h"
@@ -150,7 +153,13 @@ void stage_results(s32 score)
     gfx_select_target(flow_page_desc());
     blit_copy_own(bg);
     blit_copy_own(sign);
-    blit_copy_own(gcar);
+    if (xj220_is(flow_car_name(DSS(DS_g_selectedCar)))) {
+        char gmsk[5] = "gmsk";                            /* ENH: not a copy with the station's own pixels */
+        blit_and_own(res_find(sb, gmsk));
+        blit_or_own(gcar);
+    } else {
+        blit_copy_own(gcar);
+    }
     gfx_select_target(scr);
     for (int i = 0; i < 8; i++) {                         /* wipe in, unpaced */
         set_deadline(10);
@@ -288,6 +297,7 @@ int run_stage(void)
         present_road_buffer();
         enh_frame();
         siren_update();                                   /* ENH: the police car's siren */
+        rumble_update();                                  /* ENH: the tyres on the gravel at the road's edge */
         draw_dashboard_dynamic();
         enh_gear_box();
         rand8();
@@ -325,10 +335,11 @@ int run_stage(void)
             enh_cover_sprite(far_rd(DGROUP, DS_spr_gvrm));
             blit_and_own(far_rd(DGROUP, DS_spr_gvrm));    /* GAME OVER mask */
             blit_or_own(far_rd(DGROUP, DS_spr_govr));
-            wait_fire_button();
+            lives_wait(0);
             r = 0;
             break;
         }
+        if (!lives_wait(DSS(DS_g_lives))) { r = -1; break; }   /* ENH: how many are left; Esc ends the drive */
         reset_car_state();
         enh_life_reset();
         snd_set_loop(far_make(DGROUP, DS_SONG_INGAME));

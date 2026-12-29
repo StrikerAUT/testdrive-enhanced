@@ -1,5 +1,34 @@
 # Changelog
 
+## StrikerAUT build 8 (based on v1.2.0)
+
+- A sixth car to drive: the Jaguar XJ220, in the PC and the Amiga version, with its own cockpit (turning wheel, speedometer
+  to 360 km/h, rev counter to 8000), car selection with the window going down and the car driving off, petrol station, name
+  entry and high-score picture. Choose it with "up" from the first car.
+- It has clearly more power than the others and reaches about 218 mph; the engine holds up to 8400 rpm. It skids at about 4%
+  less speed than the Testarossa in the same bend and swings out further while it does.
+- Its engine sounds deeper and rougher than the others, with the Amiga's samples and on the PC speaker.
+- The car's files are in `assets/xj220` beside the program. The game folder and the Amiga disk are not changed; without these
+  files the game offers the five original cars.
+- The tyres rumble quietly on the gravel just before the car hits the rock or goes over the drop, with every car: louder the
+  closer it is, faster with its speed.
+- A dull thump, front axle then rear, when the car runs over one of the small things on the road. `--no-rumble` turns this
+  and the rumble off.
+- You see further: oncoming cars and the cars ahead by about 85 m, the small things on the road by about 50 m,
+  also with the Amiga projection. There is no more traffic than before, it only appears earlier.
+- The smiley on the rock face is seen from about 200 m away instead of only just before it, and no longer cut off in left
+  bends. New: writing on the rock face, "Grandma was faster!" with a snail where stage 1 has three lanes,
+  a line about a mile before the end of stage 2, "Stage 4? That way!" with an arrow in a long left bend of stage 3,
+  "Smile!" with a speed camera shortly before a radar trap of stage 4 and "Brakes are for wimps!",
+  "See you 1987 in 2027" and a chequered flag near the finish on stage 5.
+- After a crash a box shows how many lives are left, as small cars in the colour of the one driven, and the drive goes on only at a new press of Space, Enter or a gamepad
+  button. Keys still held or hit while trying to avoid the crash no longer put the car straight back on the road, nor skip
+  the GAME OVER picture. Esc ends the drive.
+- The gear knob is drawn on the slot of its gear: it was too far to the right and too low on the Amiga dashboards, and a
+  few pixels too far to the right in the PC cockpits of the Testarossa and the Countach.
+- Amiga wide roads: the bushes, cracks and plants of the rock face stand at the wall of the wide road, no longer on its
+  right lane as if the wall were transparent.
+
 ## StrikerAUT build 7 (based on v1.2.0)
 
 - Insects hit the windscreen at 85 mph and more, as on the Amiga: with its pictures and its odds, about one in a minute

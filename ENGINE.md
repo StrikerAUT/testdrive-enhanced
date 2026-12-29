@@ -35,6 +35,7 @@ game/sim*.c         simulation spec: stage setup 0x4792, driving ISR 0x3B1F and 
 enhanced/*          enhanced road renderer and overlay (not bound by these rules)
 amiga/*             the Amiga release's engine (test-drive-sdl3 tdport/src/amiga), names prefixed by anames.h
 game/flow_amiga.c, game/sim_amiga.c, enhanced/enh_amiga_dash.c   the --amiga features (not bound by these rules)
+xj220.*, amiga/xj220_gas.c   the added Jaguar XJ220: files from assets/xj220, made by tools/make_xj220.py
 ```
 
 The Amiga features (`amiga_opts.h`) are marked `AMIGA:` where they change the faithful code. `src/amiga` is the

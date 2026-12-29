@@ -19,6 +19,7 @@
 
 #include "../amiga/abridge.h"
 #include "../symbols.h"
+#include "../xj220.h"
 
 #ifndef M_PI
 #define M_PI 3.14159265358979323846
@@ -28,6 +29,7 @@
 #define CAR(o)   ((u16)(0x268F + (o)))       /* the DOS car record */
 
 static bool active;
+static int dial_start;                      /* mph at the first of the speedometer's tips */
 static const AmigaPicture *pic;
 static const AmigaImage *hood, *roof, *post, *mirr, *whl[4], *gbox, *gnob, *rad[6], *tcm[5], *spm[5];
 static const AmigaImage *inst, *sped, *tach, *dgs[10], *dgt[10];
@@ -69,6 +71,7 @@ bool amiga_dash_begin(void)
     if (!amiga_ready()) return false;
     const char *file = car_file();
     if (!file) return false;
+    dial_start = xj220_is(file) ? 0 : 10;
     char path[64], shp[64], name[5];
     snprintf(path, sizeof path, "%sDash", file);
     snprintf(shp, sizeof shp, "%sDash.Shp", file);
@@ -258,7 +261,7 @@ const u32 *amiga_dash_layer(void)
         u16 i = (u16)((r >> 5) & 0x1FE);
         needle(DSB(CAR(0x170)), DSB(CAR(0x171)), DSB((u16)(CAR(0x328) + i)), DSB((u16)(CAR(0x328) + i + 1)),
                0xFF000000u | amiga_rgb(dp[17]), tcm[p], DSW(CAR(0x176)), DSW(CAR(0x178)));
-        int v = mph - 10;
+        int v = mph - dial_start;
         if (v < 0) v = 0;
         if (v > 214) v = 214;
         needle(DSB(CAR(0x16E)), DSB(CAR(0x16F)), DSB((u16)(CAR(0x17A) + 2 * v)), DSB((u16)(CAR(0x17A) + 2 * v + 1)),
@@ -267,7 +270,7 @@ const u32 *amiga_dash_layer(void)
 
     /* the gear knob (sprites 4..7: gnob's planes 0..3 in colours 16..31), while the gate is shown */
     if (gearbox && gnob) {
-        int kx = (s16)DSW(DS_knob_x), ky = (s16)DSW(DS_knob_y);
+        int kx = (s16)DSW(DS_knob_x) - gnob->hx, ky = (s16)DSW(DS_knob_y) - gnob->hy;   /* shift_gear 0x1EDCE */
         for (int j = 0; j < gnob->h; j++)
             for (int i = 0; i < gnob->w; i++) {
                 int x = kx + i, y = ky + j;

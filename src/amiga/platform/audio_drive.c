@@ -189,6 +189,20 @@ void engine_sound_tone(void)
     s16 per = (s16)divu_w(0x249988u, (u16)rpm);  /* 2398600 / rpm */
     if (per < 0x82)  per = 0x82;
     if (per > 0x708) per = 0x708;                /* reached below 1333 rpm */
+    /* ENH: the Jaguar XJ220 growls: the tone flutters, more so on the throttle, and the second voice runs an octave
+     * lower and slightly off tune, under full load as loud as the turbo whistle of the others at speed. */
+    if (D16(D_car_sound_flag) == 2) {
+        static u8 beat;
+        beat++;
+        s16 depth = (s16)(per >> (DS16(D_pedal) > 0 ? 5 : 6));
+        s16 tone = (s16)(per + ((beat & 1) ? depth : -depth));
+        SETD16(D_engine_period, per);
+        sfx_set_period_vol(3, tone < 0x7C ? 0x7C : tone, -1);
+        s16 loud = (s16)(DS16(D_pedal) > 0 ? 0x24 + (rpm > 2000 ? (rpm - 2000) / 230 : 0) : DS16(D_pedal) < 0 ? 0 : 0x18);
+        sfx_slide_volume(2, loud > 0x40 ? 0x40 : loud, 0x30000);
+        sfx_set_period_vol(2, (s16)(2 * per - per / 24), -1);
+        return;
+    }
     SETD16(D_engine_period, per);                /* D:1BC2 */
     sfx_set_period_vol(3, per, -1);
 

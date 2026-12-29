@@ -5,6 +5,7 @@
 #include "flow.h"
 #include "../amiga_opts.h"
 #include "../host.h"
+#include "../xj220.h"
 #include "../platform/gfx.h"
 #include "../platform/input.h"
 #include "../platform/res.h"
@@ -206,6 +207,15 @@ void load_cars_txt(void)
         DSB(DS_g_carNameBuf + off - 1) = 0;              /* kill '\n' (or the last char) */
     } while (DSS(DS_g_numCars) < 10);
     flow_text_close(&f);
+    /* ENH: the Jaguar XJ220 at the end, unless CARS.TXT names it itself */
+    u16 n = DSW(DS_g_numCars);
+    bool listed = n >= 10 || !xj220_available();
+    for (int i = 0; i < n; i++) listed |= xj220_is(flow_car_name(i));
+    if (!listed) {
+        strcpy(DSTR(DS_g_carNameBuf + off), XJ220_NAME);
+        DSW(DS_g_carNames + n * 2) = (u16)(DS_g_carNameBuf + off);
+        DSW(DS_g_numCars) = (u16)(n + 1);
+    }
 }
 
 /* 0x02BF play_again_menu — game_flow.md §4 (verified; y = 0x5A / 100, strings DS:008C / DS:00AC) */

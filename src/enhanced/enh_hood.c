@@ -14,20 +14,24 @@
 #define COLS   9
 #define ROWS   4
 
-static const u32 AMIGA_RAMP[5][SHADES] = {                 /* dark to light */
+static const u32 AMIGA_RAMP[6][SHADES] = {                 /* dark to light */
     { 0x330000, 0x660000, 0x881100, 0xBB1111, 0xEE2222, 0xFF5544, 0xFF9988 },   /* Countach: red */
     { 0x001111, 0x111122, 0x112233, 0x223344, 0x334455, 0x446677, 0x7799AA },   /* Lotus: dark steel blue */
     { 0x112211, 0x224433, 0x447766, 0x558877, 0x77AA99, 0x99CCBB, 0xDDFFEE },   /* Porsche: mint green */
     { 0x330000, 0x660000, 0x881100, 0xAA1111, 0xBB2211, 0xDD5544, 0xFFBBAA },   /* Testarossa: red */
     { 0x330000, 0x660000, 0x881100, 0xBB1111, 0xEE2222, 0xFF5544, 0xFF9988 },   /* Corvette: red */
+    { 0x222222, 0x444455, 0x666677, 0x888899, 0xAAAABB, 0xCCCCDD, 0xFFFFFF },   /* XJ220: silver */
 };
-static const u32 EGA_RAMP[5][SHADES] = {
+static const u32 EGA_RAMP[6][SHADES] = {
     { 0x000000, 0xAA0000, 0xAA0000, 0xAA0000, 0xFF5555, 0xFF5555, 0xFFFFFF },
     { 0x000000, 0x000000, 0x0000AA, 0x0000AA, 0x0000AA, 0x0000AA, 0x5555FF },
     { 0x000000, 0x000000, 0x00AA00, 0x00AA00, 0x00AA00, 0x00AA00, 0x55FF55 },
     { 0x000000, 0xAA0000, 0xAA0000, 0xAA0000, 0xFF5555, 0xFF5555, 0xFFFFFF },
     { 0x000000, 0xAA0000, 0xAA0000, 0xAA0000, 0xFF5555, 0xFF5555, 0xFFFFFF },
+    { 0x000000, 0x555555, 0x555555, 0xAAAAAA, 0xAAAAAA, 0xAAAAAA, 0xFFFFFF },
 };
+
+u32 hood_colour(int car, bool amiga_colours, int shade) { return (amiga_colours ? AMIGA_RAMP : EGA_RAMP)[car][shade]; }
 
 /* The sheet's points for a blow on the left: x and height above the window's edge in pixels, depth. Row 0 is the
  * torn front edge behind the fold, row 1 the fold, row 2 a crease in the side towards the driver, row 3 its
@@ -55,7 +59,7 @@ static bool shown;
 /* The bonnet as it is: its far edge as heights in pixels above the dashboard, seen from the driver's seat on the left;
  * the wings rise on both sides. `lines` are creases, x at the far edge (0: none). */
 #define FLAT_PTS 12
-static const struct { struct { s16 x; double h; } p[FLAT_PTS]; s16 lines[4]; } FLAT[5] = {
+static const struct { struct { s16 x; double h; } p[FLAT_PTS]; s16 lines[4]; } FLAT[6] = {
     /* Countach: a flat wedge with sharp edges */
     { { { -20, 2 }, { 8, 5 }, { 30, 6 }, { 48, 4 }, { 120, 4.6 }, { 175, 5 }, { 230, 4.6 }, { 268, 4 }, { 286, 6 }, { 304, 5 },
         { 330, 2 }, { 360, 1 } }, { 46, 128, 222, 270 } },
@@ -71,6 +75,9 @@ static const struct { struct { s16 x; double h; } p[FLAT_PTS]; s16 lines[4]; } F
     /* Corvette: a straight lid between two gently arched wings, the same on both sides */
     { { { -40, 5 }, { 24, 7 }, { 84, 5 }, { 236, 5 }, { 296, 7 }, { 360, 5 }, { 400, 5 }, { 410, 5 }, { 420, 5 }, { 430, 5 },
         { 440, 5 }, { 450, 5 } }, { 0 } },
+    /* XJ220: one smooth lid from side to side, almost straight, without creases */
+    { { { -60, 3 }, { 160, 4.8 }, { 380, 3 }, { 390, 3 }, { 400, 3 }, { 410, 3 }, { 420, 3 }, { 430, 3 }, { 440, 3 }, { 450, 3 },
+        { 460, 3 }, { 470, 3 } }, { 0 } },
 };
 static u32 flat[320 * 200];
 static bool flat_on;
@@ -92,18 +99,18 @@ static double flat_height(int car, double x)
 void hood_flat(int car, bool amiga_colours, int base, int bottom)
 {
     static const u8 BAYER[4][4] = { { 0, 8, 2, 10 }, { 12, 4, 14, 6 }, { 3, 11, 1, 9 }, { 15, 7, 13, 5 } };
-    if (car < 0 || car > 4) car = 0;
+    if (car < 0 || car > 5) car = 0;
     const u32 *ramp = (amiga_colours ? AMIGA_RAMP : EGA_RAMP)[car];
     int edge = !amiga_colours && ramp[SHADES - 1] != 0xFFFFFF ? SHADES - 1 : SHADES - 2;    /* the light on the edge */
     memset(flat, 0, sizeof flat);
     for (int x = 0; x < 320; x++) {
-        double h = flat_height(car, x + 0.5), slope = car == 4 ? 0 : flat_height(car, x + 2.5) - flat_height(car, x - 1.5);
+        double h = flat_height(car, x + 0.5), slope = car >= 4 ? 0 : flat_height(car, x + 2.5) - flat_height(car, x - 1.5);
         if (car == 2 && x >= 160) slope = -slope;          /* the Porsche's wings are lit alike */
         int top = (int)floor(h + 0.5);
         for (int y = base - top; y < bottom; y++) {
             double up = (base - 0.5 - y) / h;              /* 0 at the dashboard .. 1 at the far edge */
             double v = 2.1 + 2.0 * (up < 0 ? 0 : up) + 1.4 * slope;    /* the light comes from the upper left; the
-                                                                        * Corvette's is even, for a smooth lid */
+                                                                        * Corvette's and the XJ220's are even, for a smooth lid */
             int i = (int)floor(v + (BAYER[y & 3][(car == 2 && x >= 160 ? 319 - x : x) & 3] + 0.5) / 16.0);
             i = i < 1 ? 1 : i > SHADES - 2 ? SHADES - 2 : i;
             if (y == base - top) i = slope < -0.5 ? SHADES - 3 : edge;
@@ -166,7 +173,7 @@ static void line(const P3 *a, const P3 *b, u32 c, int gap, int base)
 
 void hood_make(int car, bool amiga_colours, bool left, double up, int base)
 {
-    if (car < 0 || car > 4) car = 0;
+    if (car < 0 || car > 5) car = 0;
     const u32 *ramp = (amiga_colours ? AMIGA_RAMP : EGA_RAMP)[car];
     P3 p[ROWS][COLS];
     memset(layer, 0, sizeof layer);

@@ -9,6 +9,7 @@
 #include "flow.h"
 #include "sim_amiga.h"
 #include "../amiga_opts.h"
+#include "../xj220.h"
 #include "../platform/timer.h"
 #include "../platform/input.h"
 #include "../platform/res.h"
@@ -16,6 +17,9 @@
 /* Names for offsets that have no dedicated symbol */
 #define DS_speed              DS_g_carSpeedFixed          /* u16 8.8, mph in the high byte */
 #define DS_speed_hi           (DS_g_carSpeedFixed + 1)
+#define VIEW_MORE             26                          /* ENH: units (3.35 m each) that traffic appears further
+                                                             ahead than in the original: 87 m, 81 units in all */
+#define VIEW_THINGS           15                          /* ENH: the things on the road: 55 units instead of 40 */
 #define DS_run_state          DS_g_stageEvent
 #define DS_clock_ticks        DS_g_stageTime
 #define DS_cars_left          DS_g_lives
@@ -72,6 +76,13 @@ static bool corvette(void)
  * out further while skidding: the car file adds nothing there. These are about the Countach's grip and the Testarossa's swing. */
 #define VETTE_GRIP         4800
 #define VETTE_SKID_DRIFT   10
+
+/* The Jaguar XJ220 (../xj220.h). Its car file has the torque and the gears; the force on the wheels is a little higher
+ * than the original's formula makes it, in 16ths by gear: 60 mph after 3.2 s, 100 mph after 7 s and about 218 mph at
+ * 7900 rpm in fifth, close to the real car (542 hp, 0-60 in 3.6 s, 217 mph). */
+static const u8 XJ_FORCE[6] = { 16, 20, 18, 18, 19, 23 };
+
+static bool jaguar(void) { return xj220_is(flow_car_name(DSS(DS_g_selectedCar))); }
 
 u16 sim_rpm_limit(void)
 {
@@ -411,6 +422,11 @@ static Label sim_engine(Reg *r)
         u8 c = LO(r->dx) >> 7;                             /* shl dl,1; adc dh,bh */
         r->dx = setlo(r->dx, (u8)(LO(r->dx) << 1));
         r->dx = sethi(r->dx, (u8)(HI(r->dx) + HI(r->bx) + c));
+        if (jaguar()) {
+            u32 f = (u32)LO(r->ax) * HI(r->dx) * XJ_FORCE[DSB(DS_gear) < 6 ? DSB(DS_gear) : 5] / 16;
+            r->dx = r->ax = (u16)(f > 32700 ? 32700 : f);
+            return L_APPLY;
+        }
         r->ax = (u16)(LO(r->ax) * HI(r->dx));              /* mul dh */
         r->dx = r->ax;
         if (DSB(DS_gear) == 1)
@@ -495,6 +511,7 @@ static Label sim_motion(Reg *r)
     /* 0x40BD */
     r->ax = sethi(r->ax, DSB(DS_speed_hi));
     r->ax = (u16)(LO(r->ax) * HI(r->ax));
+    if (jaguar() && r->ax > 12000) r->ax = 12000;          /* over 200 mph: no overflow below */
     r->ax = (u16)(r->ax << 1);
     r->ax = (u16)(r->ax + DSW(DS_accel_mag));
     r->ax = (u16)(r->ax + DSW(DS_accel_mag));
@@ -674,7 +691,7 @@ static Label sim_spawn_object(Reg *r)
         r->dx &= 0x00FF;
         r->ax = r->dx;
         r->dx = (u16)(((r->dx << 2) + r->ax) << 3);        /* type * 40 */
-        r->bx = (u16)(r->bx + 0xF);
+        r->bx = (u16)(r->bx + 0xF + VIEW_MORE);
         DSW(DS_oncoming_list) = r->bx;
         DSW(DS_oncoming_list + 2) = 0;
         DSW(DS_oncoming_list + 6) = r->dx;
@@ -702,7 +719,7 @@ static Label sim_spawn_object(Reg *r)
         r->dx &= 0x00FF;
         r->ax = r->dx;
         r->dx = (u16)(((r->dx << 2) + r->ax) << 3);
-        r->bx = (u16)(r->bx + 0xF);
+        r->bx = (u16)(r->bx + 0xF + VIEW_MORE);
         DSW(DS_samedir_list) = r->bx;
         DSW(DS_samedir_list + 2) = 0;
         DSW(DS_samedir_list + 6) = r->dx;
@@ -720,7 +737,7 @@ static Label sim_spawn_object(Reg *r)
     r->cx &= 0x00FF;
     r->cx = sethi(r->cx, (u8)(ob >> 6));                   /* shl al / rcl ch, twice */
     r->ax = setlo(r->ax, (u8)(ob << 2));
-    DSW(DS_hazard) = r->bx;
+    DSW(DS_hazard) = (u16)(r->bx + VIEW_THINGS);
     DSW(DS_hazard + 6) = r->cx;
     return L_UNIT_NEXT;
 }
@@ -1016,12 +1033,12 @@ static Label sim_object_cleanup(Reg *r)
         }
     }
 
-    /* 0x45B4 head of the same-direction list 60 units ahead */
+    /* 0x45B4 head of the same-direction list 60 units ahead (ENH: and VIEW_MORE) */
     r->cx = setlo(r->cx, DSB(DS_samedir_count));
     if (LO(r->cx) != 0) {
         r->di = DS_samedir_list;
         r->dx = (u16)(r->ax - DSW(r->di));
-        if ((s16)r->dx < -0x3C) {
+        if ((s16)r->dx < -0x3C - VIEW_MORE) {
             r->cx = setlo(r->cx, (u8)(LO(r->cx) - 1));
             DSB(DS_samedir_count) = LO(r->cx);
             if (LO(r->cx) != 0) {
@@ -1142,6 +1159,12 @@ void sim_timer_isr(void)
     DSW(DS_rpm_smooth) = r.bx;
     r.bx = (u16)((r.bx >> 5) & 0xFFFE);
     r.bx = DSW(DS_engine_note_div_table + r.bx);
+    if (jaguar()) {                                        /* a deeper, rough tone: it wavers, more so on the throttle */
+        static u8 rough;
+        rough = (u8)(rough * 5 + 3);
+        u16 d = (u16)(r.bx >> (DSC(DS_throttle_in) > 0 ? 3 : 4));
+        r.bx = (u16)(r.bx + (r.bx >> 3) + (u16)((d * (rough >> 6)) >> 1) - (d >> 1));
+    }
     DSW(DS_note_div_engine) = r.bx;
 
     DSW(DS_pit_tick_count)++;
