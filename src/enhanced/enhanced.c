@@ -1476,9 +1476,9 @@ static double lane_wr(double t)
 }
 
 /* AMIGA road signs (drive_scene.md §4.3, §4.5): signs 2..0xE on pol poles at the road's edges (bit 7: the left
- * one), the sign 90 * s px above the row, and posts pst every 16 units at the left edge, 35 * s px up. The
- * largest pictures are drawn at about s = 0.45 (scale_index5/4: the nearest size from s = 0.34 or 0.375); s is
- * the Amiga row scale, the half-width over 448 px. */
+ * one), the sign 90 * s px above the row and in front of its pole, whose top is behind the middle of the sign, and
+ * posts pst every 16 units at the left edge, 35 * s px up. The largest pictures are drawn at about s = 0.45
+ * (scale_index5/4: the nearest size from s = 0.34 or 0.375); s is the Amiga row scale, the half-width over 448 px. */
 static void amiga_row_objects(const Row *r)
 {
     double s = r->hw / 448.0, k = s / 0.45;
@@ -1487,8 +1487,8 @@ static void amiga_row_objects(const Row *r)
     u8 code = r->obj & 0x3F;
     if (code < 2 || code > 0x0E || !am_sign[code][4]) return;
     double x = (r->obj & 0x80) ? r->sx - r->hw : r->sx + r->wr * r->hw, y = r->sy - 90.0 * s;
-    if (am_pol[4]) add_image(am_pol[4], 1, 5, x, y, k, r->Z, r->sy);
-    add_image(am_sign[code][4], 1, 4, x, y, k, r->Z, r->sy);
+    if (am_pol[4]) add_image(am_pol[4], 1, 4, x, y, k, r->Z, r->sy);
+    add_image(am_sign[code][4], 1, 5, x, y, k, r->Z, r->sy);
 }
 
 static void collect_objects(void)

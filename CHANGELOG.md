@@ -9,6 +9,7 @@
 - The police car has a siren, louder the closer it is (**Options > Police siren** in the launcher, `--no-siren`).
 - The speeding ticket shows the speed the radar measured.
 - Amiga cops: the police car starts 20 road units behind instead of the Amiga's 30, so it is in the mirror at once.
+- Amiga road signs: the pole no longer covers the lower half of the sign, it is drawn behind it as on the Amiga.
 - Amiga ending: with the Amiga menu or dashboards on, the dealership and the note after the last stage are the
   Amiga's, seen from the Amiga cockpit of the car driven, instead of the EGA pictures. Without the files on the
   Amiga disk the DOS ending is shown as before.
