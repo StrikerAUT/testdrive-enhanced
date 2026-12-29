@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## StrikerAUT build 2 (based on v1.2.0)
 
 - Amiga vehicles (`--amiga vehicles`, on the launcher's Graphics page, for the PC version too): the Amiga's truck, sports car, van and
   sedan drive in the traffic both ways, in turn with the EGA ones, always from the most detailed picture. In the
