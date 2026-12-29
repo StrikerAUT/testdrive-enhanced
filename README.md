@@ -4,7 +4,7 @@ An enhanced version of the EGA *Test Drive* (1987) by Accolade / Distinctive Sof
 SDL3. The game itself is the faithful C reimplementation from
 [test-drive-sdl3](https://github.com/kylofon/test-drive-sdl3) Parts of the Amiga release can be mixed in through the launcher. It is not an emulator - the original data is not redistributed, and you need to get it yourself.
 
-## This fork: StrikerAUT build 2
+## This fork: StrikerAUT build 3
 
 Based on [kylofon's Test Drive Enhanced](https://github.com/kylofon/testdrive-enhanced) 1.2.0. Download it from
 [this fork's releases](https://github.com/StrikerAUT/testdrive-enhanced/releases). It adds, among other things
@@ -12,10 +12,14 @@ Based on [kylofon's Test Drive Enhanced](https://github.com/kylofon/testdrive-en
 
 * The Amiga's vehicles mixed into the traffic, in the Amiga and the PC version, with a yellow RX-7 and new drivers.
 * The Amiga's police car, a police siren, and the measured speed on the ticket.
+* A Jeep Cherokee XJ in the traffic, drawn by StrikerAUT.
+* The Amiga's engine sound while driving, instead of the PC speaker's.
+* A dented bonnet in the car's colour after a crash, and a fall down the hillside before the windscreen breaks.
 * The Amiga's ending, and an Amiga projection you can drive with.
 
 | | |
 |---|---|
+| ![Crash into the Jeep](docs/screenshots/jeep-crash.png) The Jeep, and what is left of the bonnet | ![Off the road](docs/screenshots/cliff-fall.png) Off the road on the left |
 | ![Yellow RX-7](docs/screenshots/yellow-rx7.png) The yellow RX-7 | ![Amiga truck, police in the mirror](docs/screenshots/amiga-traffic.png) Amiga truck ahead, police in the mirror |
 | ![Amiga police car](docs/screenshots/amiga-police.png) The Amiga police car | ![EGA police car](docs/screenshots/ega-police.png) The EGA police car |
 | ![Speeding ticket](docs/screenshots/speeding-ticket.png) The ticket shows the measured speed | ![PC version](docs/screenshots/pc-mixed-traffic.png) An Amiga van in the PC version |

@@ -15,7 +15,8 @@ u16  sim_amiga_traffic_speed(u16 dos_speed, u16 type, bool samedir);
 /* Amiga vehicles: the look of the car being spawned (type 0..9). Kept in the third word of its list
  * entry (at CAR_ART), which the DOS game doesn't use; it moves with the car. */
 #define CAR_ART 4
-enum { CAR_EGA, CAR_AMIGA, CAR_YELLOW };       /* yellow: only the RX-7, the Amiga's picture in yellow */
+enum { CAR_EGA, CAR_AMIGA, CAR_YELLOW, CAR_JEEP };   /* yellow: only the RX-7, the Amiga's picture in yellow;
+                                                   * Jeep: only the van and the sedans */
 u16  sim_amiga_car_art(bool samedir, u16 type);
 /* The same for the police car: a chase begins; the look of the police car of this chase. */
 void sim_amiga_cop_begin(void);

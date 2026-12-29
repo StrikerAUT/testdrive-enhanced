@@ -1,7 +1,12 @@
 # Changelog
 
-## Unreleased
+## StrikerAUT build 3 (based on v1.2.0)
 
+- A 1984 Jeep Cherokee XJ in the traffic, with the Amiga vehicles (pixel art by StrikerAUT). It takes turns with the
+  EGA and the Amiga van and sedans, both ways and in the mirror; there is as much traffic as before.
+- Crashing into a car, the police or the rock face leaves a dented bonnet in view, in the colour of the car driven
+  (as in the showroom of the version whose dashboard is shown).
+- Going off the road on the left, the car first falls about 3 m down the hillside, and only then the windscreen breaks.
 - Amiga engine sound (`--amiga engine`, on the launcher's Amiga features page): the Amiga's sampled sounds while
   driving in place of the PC speaker's. The engine follows the revs, a second layer comes in with the gas and above
   90 mph (the turbo in the Porsche and the Lotus), and the tyre squeal and the radar detector are the Amiga's too.

@@ -23,6 +23,8 @@
 #include "enhanced.h"
 #include "../amiga/ahost.h"
 #include "enh_amiga_dash.h"
+#include "enh_hood.h"
+#include "jeep.h"
 #include "rx7_driver.h"
 #include "../amiga_opts.h"
 #include "../amiga/abridge.h"
@@ -49,7 +51,8 @@ static int win_y0 = DOS_Y0, win_y1 = DOS_Y1;
 #define WIN_Y1    win_y1
 #define WIN_H     (WIN_Y1 - WIN_Y0)
 #define NROWS     120               /* road rows drawn (the original draws 40) */
-#define HORIZON   82.0              /* horizon row on the open side (eye level is row 70) */
+#define EYE_ROW   (70.0 - fall_pitch)   /* eye level */
+#define HORIZON   (EYE_ROW + 12.0)  /* horizon row on the open side */
 #define VALLEY_H  600.0             /* camera height above the valley floor, road Y units */
 #define RIM_H     7.0               /* dark rim under the left road edge, road Y units */
 #define HILL_LEAN (150.0 / 180.0)   /* hillside under the left edge: 1:1 slope, screen px per px */
@@ -64,6 +67,10 @@ static int win_y0 = DOS_Y0, win_y1 = DOS_Y1;
 enum { OP_COPY, OP_OR, OP_AND, OP_XOR };
 
 static bool active, dirty;
+/* Falling down the hillside on the left (fall_down): how far the car is off its place, in X units to the left, Y
+ * units down and road units ahead, and the nose's dip in rows. */
+static double fall_x, fall_y, fall_ahead, fall_pitch;
+#define FALL_DOWN 33.0            /* the depth of the fall */
 
 /* Resolution: output OK x (320 x WIN_H), rendered at SSF x SSF samples per output pixel, so Q internal
  * pixels per original pixel. Buffers are (re)allocated by ensure_buffers(). */
@@ -281,7 +288,7 @@ static void project(Row *r)
     r->sx = sx < -4000 ? -4000 : sx > 4000 ? 4000 : sx;
     r->hw = 10125.0 / Z;
     /* PORT: the original divides by sqrt(X^2 + Z^2); plain Z keeps road edges straight near the car */
-    double sy = 70.0 - 180.0 * r->Y / Z;
+    double sy = EYE_ROW - 180.0 * r->Y / Z;
     r->sy = sy < -600 ? -600 : sy > 900 ? 900 : sy;
 }
 
@@ -292,7 +299,7 @@ static void update_view(void)
     last_ns = now;
     if (dt > 0.25) dt = 0.25;
 
-    double tx = DSS(DS_car_x) / 8.0, th = DSS(DS_view_heading);
+    double tx = DSS(DS_car_x) / 8.0 + fall_x, th = DSS(DS_view_heading);
     if (!sm_valid) { sm_carx = tx; sm_head = th; sm_valid = true; }
     double k = 1.0 - exp(-dt / 0.045);
     sm_carx += (tx - sm_carx) * k;
@@ -319,8 +326,8 @@ static void update_view(void)
     if (step_alpha > 1) step_alpha = 1;                    /* a late step: wait for it rather than overshoot */
 
     u16 raw_pos = base_pos;                                /* the unit the simulation is in */
-    frac = (89.0 - sub) / 90.0 + track_ahead(&trk_player);
-    view_ahead = track_ahead(&trk_player);
+    frac = (89.0 - sub) / 90.0 + track_ahead(&trk_player) + fall_ahead;
+    view_ahead = track_ahead(&trk_player) + fall_ahead;
     pos_carry = 0;
     while (frac >= 1.0) {                                  /* the extrapolation crossed into the next unit */
         base_pos++;
@@ -419,7 +426,7 @@ static void walk_road_amiga(void)
     if (h1 < -0x4B00) h1 = -0x4B00;
     if (h1 > 0x4B00) h1 = 0x4B00;
     double slope = -frac * (s8)REC(b1, 2) * (0.28125 - AMIGA_ZSCALE / amiga_depth(1 - frac) / 4.0);
-    rows[0] = (Row){ .Z = amiga_depth(-frac), .X = sm_carx - frac * 2.0 * sin15(h1), .Y = -12.0, .wr = wr };
+    rows[0] = (Row){ .Z = amiga_depth(-frac), .X = sm_carx - frac * 2.0 * sin15(h1), .Y = fall_y - 12.0, .wr = wr };
     project(&rows[0]);
     nrows = NROWS;
     for (int i = 1; i <= NROWS; i++) {
@@ -475,7 +482,7 @@ static void walk_road(void)
     if (h1 < -0x4B00) h1 = -0x4B00;
     if (h1 > 0x4B00) h1 = 0x4B00;
     double dx1 = 2.0 * sin15(h1), dy1 = sin15(slope + (s8)REC(b1, 2) * 4.0);
-    rows[0] = (Row){ .Z = depth_of(-frac), .X = sm_carx - frac * dx1, .Y = -12.0 - frac * dy1, .wr = wr };
+    rows[0] = (Row){ .Z = depth_of(-frac), .X = sm_carx - frac * dx1, .Y = fall_y - 12.0 - frac * dy1, .wr = wr };
     project(&rows[0]);
     for (int i = 1; i <= NROWS; i++) {
         u8 b = road_rec((u16)(base_pos + i - 1), &ended);
@@ -510,7 +517,7 @@ static bool sample_road(double d, double *X, double *Y, double *Z)
 }
 
 static double screen_x(double X, double Z) { return 120.0 + 150.0 * X / (Z < 1 ? 1 : Z); }
-static double screen_y(double Y, double Z) { return 70.0 - 180.0 * Y / (Z < 1 ? 1 : Z); }
+static double screen_y(double Y, double Z) { return EYE_ROW - 180.0 * Y / (Z < 1 ? 1 : Z); }
 
 /* ------------------------------------------------------------------------------------------------ */
 /* road: drawn near to far; a pixel is written once (zbuf == Z_INF means empty). All passes work on  */
@@ -667,7 +674,7 @@ static void left_side(const Row *a, const Row *b, int b0, int b1)
     double iza = 1.0 / a->Z, izb = 1.0 / b->Z;
     int r0 = ss_row(a->sy < b->sy ? a->sy : b->sy);
     if (r0 < b0) r0 = b0;
-    if (r0 >= b1 || strip_offscreen(ax, a->sy, bx, b->sy, -HILL_LEAN, CLIFF_JAG, r0, b1)) return;
+    if (r0 >= b1 || strip_offscreen(ax, a->sy, bx, b->sy, HILL_LEAN, CLIFF_JAG, r0, b1)) return;
     double zmin = a->Z < b->Z ? a->Z : b->Z;
     int rim_end = ss_row((a->sy > b->sy ? a->sy : b->sy) + 180.0 * RIM_H / zmin) + 1;
     for (int r = r0; r < b1; r++) {
@@ -720,13 +727,15 @@ static u32 cliff_colour;
 
 /* AMIGA: the art of Pics/Road.Shp in the road palette (drive_scene.md §4.11), fetched at stage start. */
 #define ROAD_SHP "Pics/Road.Shp"
-static const AmigaImage *am_clf0, *am_cloud[4], *am_pol[5], *am_pst[4], *am_sign[16][5], *am_car[18];
+static const AmigaImage *am_clf0, *am_cloud[4], *am_pol[5], *am_pst[4], *am_sign[16][5], *am_car[20];
 static u32 am_cliff_rgb;
 /* Pixels of am_car per pixel of the DOS game's largest picture. 10, 11: the yellow RX-7's front and back; from
- * CAR_COP the police car's back (+ 1: lights flashing, + 2: braking), from CAR_COP_FRONT its front (+ 1: flashing). */
-static double am_car_detail[18];
+ * CAR_COP the police car's back (+ 1: lights flashing, + 2: braking), from CAR_COP_FRONT its front (+ 1: flashing);
+ * PIC_JEEP the Jeep's front, + 1: its back. */
+static double am_car_detail[20];
 #define CAR_COP       12
 #define CAR_COP_FRONT 16
+#define PIC_JEEP      18
 
 /* The yellow RX-7 is the Amiga's own picture (its front and back) in other colours; the back's lamps stay red. */
 static u32 rx7_yellow(u32 c, int x, int y, bool back)
@@ -771,6 +780,28 @@ static const AmigaImage *rx7_make(const AmigaImage *rx7, bool back, bool yellow)
                 if (driver[y][x]) px[(DRIVER_Y + y) * w + DRIVER_X + x] = driver[y][x];
     }
     *im = (AmigaImage){ .w = w, .h = rx7->h * D, .hx = rx7->hx * D, .hy = rx7->hy * D, .px = px };
+    return im;
+}
+
+/* The Jeep (jeep.h). Its pixels are square: each becomes 6 x 5 here, so that it isn't stretched by the 320 x 200
+ * screen's. Made once and kept; NULL if there is no memory. */
+#define JEEP_PX     6
+#define JEEP_PY     5
+#define JEEP_DETAIL (JEEP_W * JEEP_PX / 94.0)               /* 94 px wide with its mirrors, the Amiga's sedan is 96 */
+static const AmigaImage *jeep_make(bool back)
+{
+    static AmigaImage made[2];
+    AmigaImage *im = &made[back];
+    if (im->px) return im;
+    int w = JEEP_W * JEEP_PX, h = JEEP_H * JEEP_PY;
+    u32 *px = malloc((size_t)w * h * sizeof *px);
+    if (!px) return NULL;
+    for (int y = 0; y < h; y++)
+        for (int x = 0; x < w; x++) {
+            int c = JEEP[back][y / JEEP_PY][x / JEEP_PX];
+            px[y * w + x] = c == '.' ? 0 : 0xFF000000u | JEEP_RGB[c - '#' - (c > '.') - (c > '?') - (c > '\\')];
+        }
+    *im = (AmigaImage){ .w = w, .h = h, .hx = w / 2, .hy = (int)(h - JEEP_DETAIL), .px = px };
     return im;
 }
 
@@ -823,6 +854,7 @@ static int car_picture(int type, int art)
 {
     if (type == MIRROR_COP || type == MIRROR_COP + 1) return am_car[CAR_COP] ? CAR_COP_FRONT + type - MIRROR_COP : -1;
     if (art == CAR_EGA || type > 9) return -1;
+    if (art == CAR_JEEP && am_car[PIC_JEEP + type / 5]) return PIC_JEEP + type / 5;
     if (art == CAR_YELLOW && type % 5 == 1 && am_car[10 + type / 5]) return 10 + type / 5;
     return am_car[type] ? type : -1;
 }
@@ -867,6 +899,10 @@ static void amiga_art_load(void)
         am_car_detail[11] = 1;
         const AmigaImage *red = rx7_make(am_car[1], false, false);
         if (red) { am_car[1] = red; am_car_detail[1] = RX7_DETAIL; }
+        for (int i = 0; i < 2; i++) {
+            am_car[PIC_JEEP + i] = jeep_make(i);
+            am_car_detail[PIC_JEEP + i] = JEEP_DETAIL;
+        }
         amiga_cop_load();
     }
     if (amiga.signs) {
@@ -898,6 +934,18 @@ static void prepare_road(void)
 
 static void draw_road(int b0, int b1)
 {
+    if (fall_y > 0) {                          /* beside the road its part next to the car is in view as well */
+        Row near = rows[0];
+        near.Z = 3;                            /* projected as in project(), whose limits would bend the edge */
+        double slope = 1.25 * ROAD_HW + near.Y + 14.0 * fall_y / FALL_DOWN;   /* the slope stays right of the car */
+        if (near.X < slope) near.X = slope;
+        near.sx = 120.0 + 150.0 * near.X / near.Z;
+        near.sy = EYE_ROW - 180.0 * near.Y / near.Z;
+        near.hw = 10125.0 / near.Z;
+        road_surface(&near, &rows[0], rows[0].cnt, cliff_colour, b0, b1);
+        cliff_face(&near, &rows[0], true, b0, b1);
+        left_side(&near, &rows[0], b0, b1);
+    }
     for (int i = 0; i < nrows; i++) {
         const Row *a = &rows[i], *b = &rows[i + 1];
         road_surface(a, b, b->cnt, cliff_colour, b0, b1);
@@ -2034,6 +2082,7 @@ static void ov_draw(u32 *px, int k)
 {
     if (!active || k != OK) return;
     uint64_t t0 = host_time_ns();
+    const u32 *hood = hood_layer();
     for (int y = WIN_Y0; y < WIN_Y1; y++) {
         const u8 *p0 = gfx_ega_plane(0) + y * 40, *p1 = gfx_ega_plane(1) + y * 40;
         const u8 *p2 = gfx_ega_plane(2) + y * 40, *p3 = gfx_ega_plane(3) + y * 40;
@@ -2050,7 +2099,8 @@ static void ov_draw(u32 *px, int k)
                 for (int j = 0; j < k; j++) {
                     u32 *d = px + (size_t)(y * k + j) * OW + (size_t)x * k;
                     const u32 *s = out + (size_t)((y - WIN_Y0) * k + j) * OW + (size_t)x * k;
-                    for (int i = 0; i < k; i++) d[i] = s[i];
+                    if (hood && hood[y * 320 + x]) for (int i = 0; i < k; i++) d[i] = hood[y * 320 + x] & 0xFFFFFF;
+                    else for (int i = 0; i < k; i++) d[i] = s[i];
                 }
             }
         }
@@ -2082,6 +2132,13 @@ void enh_init(void)
     gfx_set_overlay(ov_dirty, ov_draw);
 }
 
+static void crash_clear(void)
+{
+    ncracks = 0;
+    hood_clear();
+    fall_x = fall_y = fall_ahead = fall_pitch = 0;
+}
+
 void enh_stage_begin(void)
 {
     cache_clear();
@@ -2104,7 +2161,7 @@ void enh_stage_begin(void)
     world_head = world_x = world_z = 0;
     emu_next_ns = 0;
     track_reset();
-    ncracks = 0;
+    crash_clear();
     memset(fades, 0, sizeof fades);
     dirty = true;
 }
@@ -2113,7 +2170,7 @@ void enh_stage_end(void)
 {
     active = false;
     amiga_dash_end();
-    ncracks = 0;
+    crash_clear();
     cache_clear();
     amimg_clear();
     dirty = true;
@@ -2122,7 +2179,7 @@ void enh_stage_end(void)
 void enh_life_reset(void)
 {
     sm_valid = false;
-    ncracks = 0;
+    crash_clear();
     memset(fades, 0, sizeof fades);
     track_reset();
 }
@@ -2164,12 +2221,44 @@ static void add_crack(u16 a, u16 b)
     cracks[ncracks++] = (Crack){ (s16)(DSB(a) << 1), DSB((u16)(a + 1)), (s16)(DSB(b) << 1), DSB((u16)(b + 1)) };
 }
 
+/* The car's number for hood_make: CARS.TXT's order can be changed, so by the name. */
+static int hood_car(void)
+{
+    static const char FIRST[] = "clprv";                   /* counta, lotus, p911t, rossa, vette */
+    const char *n = (const char *)mp(DGROUP, DSW((u16)(DS_g_carNames + DSS(DS_g_selectedCar) * 2)));
+    const char *p = *n ? strchr(FIRST, *n | 0x20) : NULL;
+    return p ? (int)(p - FIRST) : 3;
+}
+
+/* Over the left edge: the car flies on, outwards over the hillside, its nose dipping, and hits the slope about 3 m
+ * further down (the driver's eye, 12 units up, is 1.1 m above the road). */
+#define FALL_NS   780000000.0                   /* 3 m of free fall */
+static void fall_down(void)
+{
+    uint64_t t0 = host_time_ns();
+    double out0 = 1.25 * ROAD_HW + FALL_DOWN - DSS(DS_car_x) / 8.0;   /* to where the slope is that low */
+    for (double t = 0; t < 1; ) {
+        host_frame_begin();
+        double ns = (double)(host_time_ns() - t0);
+        t = ns < FALL_NS ? ns / FALL_NS : 1;
+        fall_x = out0 * t;
+        fall_y = FALL_DOWN * t * t;
+        fall_pitch = 26.0 * t * t;
+        fall_ahead = 0.8 * trk_player.ds * t * FALL_NS / SIM_STEP_NS;
+        enh_frame();
+    }
+}
+
 /* 0x392C with the road left as rendered: the seven crack sets appear at the original 8 Hz. */
 void enh_crash_sequence(void)
 {
+    /* What happened (sim.c): the engine revved too high, the car left the road on the left, where it goes down,
+     * or it hit something: another car, the police or the rock face. */
+    bool blown = DSW(DS_rpm) > DSW(DS_car_rpm_limit), down = !blown && DSS(DS_car_x) > 0x264;
+    crash_clear();
+    if (down) fall_down();
     int fr = host_frame_rate();
     host_set_frame_rate(8);
-    ncracks = 0;
     ahost_play_crash_sound();
     for (u16 set = 0; set < 7; set++) {
         host_frame_begin();
@@ -2185,6 +2274,8 @@ void enh_crash_sequence(void)
         draw_buffer_overlays();
         present_road_buffer();
         update_cover();
+        if (!blown && !down && set < 3)                    /* the bonnet folds up in the first three frames */
+            hood_make(hood_car(), amiga_dash_active(), DSS(DS_car_x) > 0, (set + 1) / 3.0, WIN_Y1);
         dirty = true;
     }
     host_set_frame_rate(fr);

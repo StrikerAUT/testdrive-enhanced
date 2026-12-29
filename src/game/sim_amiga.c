@@ -21,7 +21,8 @@ static u16 posted_limit(u16 idx)
 
 static bool sign_seen;                      /* a speed-limit sign was passed on this stage */
 
-static bool next_art[2];                    /* the next oncoming / same-direction car has the Amiga's picture */
+static bool next_art[2];                    /* the next oncoming / same-direction truck has the Amiga's picture */
+static u8 next_car[2];                      /* the look of the next oncoming / same-direction van or sedan */
 static u8 next_rx7;                         /* the next RX-7's look */
 
 void sim_amiga_stage_begin(void)
@@ -32,6 +33,8 @@ void sim_amiga_stage_begin(void)
     next_art[0] = h >> 31;
     next_art[1] = h >> 30 & 1;
     next_rx7 = (u8)((h >> 8 & 0xFFFF) % 3);
+    next_car[0] = (u8)((h >> 4 & 0xFFFF) % 3);
+    next_car[1] = (u8)((h >> 12 & 0xFFFF) % 3);
 }
 void sim_amiga_sign(void) { sign_seen = true; }
 
@@ -76,13 +79,18 @@ u16 sim_amiga_traffic_speed(u16 dos_speed, u16 type, bool samedir)
 }
 
 /* Amiga and EGA cars take turns in each direction (a stage has only a few), starting with either; the RX-7
- * has a turn of its own through its three looks. */
+ * has a turn of its own through its three looks, and the van and the sedans take turns with the Jeep as well. */
 u16 sim_amiga_car_art(bool samedir, u16 type)
 {
     if (!amiga.vehicles) return CAR_EGA;
     if (type % 5 == 1) {
         next_rx7 = (u8)((next_rx7 + 1) % 3);
         return next_rx7;
+    }
+    if (type % 5 != 0) {
+        static const u8 LOOKS[3] = { CAR_EGA, CAR_AMIGA, CAR_JEEP };
+        next_car[samedir] = (u8)((next_car[samedir] + 1) % 3);
+        return LOOKS[next_car[samedir]];
     }
     next_art[samedir] = !next_art[samedir];
     return next_art[samedir] ? CAR_EGA : CAR_AMIGA;
