@@ -6,6 +6,7 @@
  * values that cross labels (stale CH/BH, DX from sim_update_rpm, BX of the look-ahead) behave as in the
  * original. All game state is in mem[]. */
 #include "game.h"
+#include "flow.h"
 #include "sim_amiga.h"
 #include "../amiga_opts.h"
 #include "../platform/timer.h"
@@ -55,6 +56,23 @@ typedef enum {
 } Label;
 
 /* ---------------------------------------------------------------------------------------------- */
+/* Not in the original: the Corvette has more to give. In first gear the engine holds up to 8200 rpm instead of 7100,
+ * and pulls up there instead of falling off; in fourth it pulls an eighth harder, for about 160 mph instead of 152.
+ * The other gears and cars are the car files'. */
+#define VETTE_RPM_LIMIT1   8200
+#define VETTE_TORQUE1      100             /* the table's own level at 6000..6900 rpm */
+
+static bool corvette(void)
+{
+    /* by the name, since the order in CARS.TXT can be changed */
+    return (*flow_car_name(DSS(DS_g_selectedCar)) | 0x20) == 'v';
+}
+
+u16 sim_rpm_limit(void)
+{
+    return DSB(DS_gear) == 1 && corvette() ? VETTE_RPM_LIMIT1 : DSW(DS_car_rpm_limit);
+}
+
 /* 0x3FAD sim_update_rpm — result in DX (unchanged in neutral / clutch in: quirk Q3) */
 static void sim_update_rpm(Reg *r)
 {
@@ -70,7 +88,7 @@ static void sim_update_rpm(Reg *r)
         return;
     }
     DSW(DS_rpm) = r->dx;
-    if (r->dx > DSW(DS_car_rpm_limit))                     /* ja */
+    if (r->dx > sim_rpm_limit())                           /* ja; the original: the car file's limit */
         DSB(DS_run_state) = 3;
 }
 
@@ -381,6 +399,8 @@ static Label sim_engine(Reg *r)
         r->bx = HI(r->bx);                                 /* mov bl,bh; xor bh,bh */
         if ((s16)r->bx > 0x50) r->bx = 0x50;
         r->ax = setlo(r->ax, DSB(DS_car_torque + r->bx));
+        bool vette = corvette();
+        if (vette && DSB(DS_gear) == 1 && LO(r->ax) < VETTE_TORQUE1) r->ax = setlo(r->ax, VETTE_TORQUE1);
         r->dx = DSW(DS_cur_ratio);
         u8 c = LO(r->dx) >> 7;                             /* shl dl,1; adc dh,bh */
         r->dx = setlo(r->dx, (u8)(LO(r->dx) << 1));
@@ -389,6 +409,8 @@ static Label sim_engine(Reg *r)
         r->dx = r->ax;
         if (DSB(DS_gear) == 1)
             r->dx = (u16)((r->dx >> 1) + r->ax);           /* x1.5 */
+        if (vette && DSB(DS_gear) == 4)
+            r->dx = (u16)(r->dx + (r->dx >> 3));
         return L_APPLY;
     }
     r->ax = (u16)(DSW(DS_rpm) + 0x320);                    /* free revving */

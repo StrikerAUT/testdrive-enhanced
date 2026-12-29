@@ -153,11 +153,32 @@ static u16 crc16(APTR buf, s32 len, u16 crc, u16 poly)
     return crc;
 }
 
+/* PORT: the table the game starts with, until the first new high score is saved (and again after --reset-scores), in
+ * place of the one on the disk: what is there differs from copy to copy. */
+static const struct { const char *name; s32 score; const char *car; } FIRST_TABLE[HS_ENTRIES] = {
+    { "StrikerAUT",    24310, "cars/P911t" },
+    { "Reini",         22875, "cars/Vette" },
+    { "Turbo Toni",    20140, "cars/Countach" },
+    { "Franky_Lauda",  18159, "cars/Lotus" },
+    { "Amiga Andi",    16420, "cars/Lotus" },
+    { "Pixel Peter",   14980, "cars/Rossa" },
+    { "Joystick Joe",  11250, "cars/Vette" },
+    { "Sunday Driver",  7630, "cars/Lotus" },
+};
+
 /* 0x13028: parse HighScores (8 x name/score/car path, then the CRC as "%04x"), check the CRC over exactly the
  * bytes read. A missing or bad file clears all 8 entries and returns 1, so high_scores rewrites it. */
 s16 scores_load(APTR names, APTR scores, APTR cars)
 {
     s16 reset = 0;                                       /* d4 */
+    if (!adisk_saved("HighScores")) {
+        for (u32 i = 0; i < HS_ENTRIES; i++) {
+            amem_put_cstr(names + HS_RECORD * i, FIRST_TABLE[i].name);
+            wr32(scores + 4u * i, (u32)FIRST_TABLE[i].score);
+            amem_put_cstr(cars + HS_RECORD * i, FIRST_TABLE[i].car);
+        }
+        return 0;
+    }
     APTR tmp = exec_AllocMem(0x14, MEMF_PUBLIC | MEMF_CLEAR);   /* the original's stack local tmp[20] */
     if (!tmp) ahost_fatal("out of memory (high scores)");
     if (load_file("HighScores")) {                       /* the buffer is also in D:24BC */
@@ -309,6 +330,8 @@ void scores_enter_name(s32 score, s16 car, APTR names, APTR scores, APTR cars)
     while (key_available()) get_char();                  /* flush the keys typed during the drive */
     text_move((s16)(bx + 3), 0xB4);
     text_input_line(name, 0x11);                         /* up to 17 characters */
+    while (joy_fire()) ahost_pump();                     /* PORT: Return is fire too (ahost_joystick): it would skip
+                                                          * the second below and the table */
     if (name[0] == 0) return;                            /* empty name / timeout: no entry */
 
     for (s16 j = 6; j >= i; j = (s16)(j - 1)) {          /* push entries i..6 down one place */
@@ -393,9 +416,12 @@ static void hs_logo_palette(s16 row, APTR carPath, APTR ucl)
 static s16 wait_or_timeout(u32 vbl)
 {
     u32 t = ticks() + vbl;
+    bool held = joy_fire() != 0;                         /* PORT: fire still held from before doesn't count */
     for (;;) {
         poll_input();                                    /* 0x10462 */
-        if (quit_requested() || joy_fire()) return 0;
+        bool fire = joy_fire() != 0;
+        if (!fire) held = false;
+        if (quit_requested() || (fire && !held)) return 0;
         gfx_WaitTOF();
         if (t <= ticks()) return -1;
     }

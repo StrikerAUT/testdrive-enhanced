@@ -21,6 +21,13 @@ int amiga_intro(void);
 int amiga_car_select(bool demo);
 /* "Play again / new car" (td 0x1D5C8). Returns 1 for the same car, 0 for a new one. */
 int amiga_play_again(void);
+/* The high scores (td 0x12F28): the name entry over the back of the car if `score` qualifies, then the table, and the
+ * credits when `first` (no car driven yet, or attract mode). The table is the Amiga's own (FIRST_TABLE in
+ * game/scores.c, then what adisk_write saved). `car` is an Amiga car index. Returns 0, or -1 on the timeout. */
+int amiga_high_scores(s32 score, int car, bool first);
+/* The table the game starts with again; the engine need not run. 1 done, 0 it is that already, -1 failure (the reason
+ * in err, if known). */
+int amiga_scores_reset(char *err, size_t errlen);
 void amiga_stage_results(s16 car, s16 stage, s32 avgSpeed, s16 secs, s32 score, s16 limit);
 /* The car file of an Amiga car index ("cars/P911t"), empty if there is none; and the number of cars. */
 const char *amiga_car_file(int idx);

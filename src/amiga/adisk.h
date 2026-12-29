@@ -16,9 +16,13 @@ const char *adisk_source(void);
  * A file saved earlier by adisk_write is preferred over the one on the disk. */
 u8 *adisk_read(const char *name, u32 *size);
 
-/* Writes a file the game saves (HighScores). A disk image is never modified: the file goes to a folder beside
- * it, named after the image; in folder mode it is written into the game folder itself. False on failure. */
+/* Writes a file the game saves (HighScores). The disk's own files are never modified: beside an image the file goes
+ * to a folder named after it; in folder mode it is "<name>.saved" in the game folder. False on failure. */
 bool adisk_write(const char *name, const void *data, u32 size);
+
+/* Whether adisk_write has saved the file; and removing what it saved: 1 done, 0 it was never saved, -1 failure. */
+bool adisk_saved(const char *name);
+int adisk_reset(const char *name);
 
 /* Calls fn for every file of the disk (paths with '/'). */
 void adisk_list(void (*fn)(const char *path, void *ctx), void *ctx);

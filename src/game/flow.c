@@ -154,7 +154,8 @@ intro:
     if (r != -1) goto decide;
     DSW(DS_demo_mode) = 1;
 scores:
-    r = high_scores((s32)DSL(DS_g_totalScore));
+    r = amiga.menu ? flow_amiga_high_scores((s32)DSL(DS_g_totalScore))   /* AMIGA: the Amiga's own table */
+                   : high_scores((s32)DSL(DS_g_totalScore));
     DSL(DS_g_totalScore) = 0;
     if (r == 1) goto dos;
     DSW(DS_demo_mode) = (r == -1) ? 1 : 0;

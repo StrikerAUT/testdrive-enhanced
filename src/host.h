@@ -76,6 +76,7 @@ void host_speaker(u16 divisor, bool on);
 
 /* ---- Game files: case-insensitive lookup inside the game directory. Returns a malloc'd path
  * (SDL_free it) or NULL if the file does not exist. For new files (SCORES) pass create = true. */
+void  host_set_game_dir(const char *dir);        /* host_init does it too */
 char *host_game_path(const char *name, bool create);
 void  host_free(void *p);        /* frees memory returned by host functions (host_game_path) */
 

@@ -3,6 +3,8 @@
 #include <string.h>
 
 #include "flow.h"
+#include "../defaults.h"
+#include "../host.h"
 #include "../platform/gfx.h"
 #include "../platform/input.h"
 #include "../platform/res.h"
@@ -99,6 +101,9 @@ void scores_enter_name(s32 score, int car, char *names, s32 *scores, char *cars)
 /* 0x162E scores_save — game_flow.md §4 (verified) */
 void scores_save(char *names, s32 *scores, char *cars)
 {
+    char *path = host_game_path(DSTR(0x33F), true);        /* ENH: the first table is kept, for --reset-scores */
+    if (path) keep_default(path);
+    host_free(path);
     FILE *f = flow_fopen_game(DSTR(0x33F), true, "wb");    /* "SCORES", "w" */
     if (!f) fatal("%s", DSTR(0x362));                     /* "SCORE file save error" */
     for (int i = 0; i < 8; i++) {

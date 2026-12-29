@@ -177,6 +177,19 @@ int flow_amiga_play_again(void)
     return r == 1 ? 0 : 1;
 }
 
+/* high_scores' results: 0 fire, -1 the timeout (attract mode next). The TestDrive song plays all the while. */
+int flow_amiga_high_scores(s32 score)
+{
+    bool first = DSS(DS_g_selectedCar) < 0 || DSW(DS_demo_mode) != 0;
+    int car = first ? 0 : amiga_car_of_dos(DSS(DS_g_selectedCar));
+    if (car < 0) return high_scores(score);              /* a car the Amiga game hasn't */
+    flow_song_play(DS_g_songHiScore);
+    int r = amiga_high_scores(first ? 0 : score, car, first);
+    flow_song_stop();
+    kbd_flush();
+    return r;
+}
+
 int flow_amiga_stage_results(s32 score)
 {
     if (!amiga.menu || !amiga_ready())

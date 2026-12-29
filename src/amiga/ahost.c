@@ -181,10 +181,8 @@ void amiga_screens_end(void)
 
 void ahost_set_key_handler(void (*handler)(u8, u16)) { key_handler = handler; }
 
-/* Amiga raw key code of an SDL scancode (the positions of the A500 US keyboard); 0xFF = none. */
-static u8 amiga_raw_key(SDL_Scancode sc)
-{
-    static const struct { SDL_Scancode sc; u8 code; } map[] = {
+/* Amiga raw key codes of the SDL scancodes (the positions of the A500 US keyboard). */
+static const struct { SDL_Scancode sc; u8 code; } map[] = {
         { SDL_SCANCODE_GRAVE, 0x00 }, { SDL_SCANCODE_1, 0x01 }, { SDL_SCANCODE_2, 0x02 }, { SDL_SCANCODE_3, 0x03 },
         { SDL_SCANCODE_4, 0x04 }, { SDL_SCANCODE_5, 0x05 }, { SDL_SCANCODE_6, 0x06 }, { SDL_SCANCODE_7, 0x07 },
         { SDL_SCANCODE_8, 0x08 }, { SDL_SCANCODE_9, 0x09 }, { SDL_SCANCODE_0, 0x0A }, { SDL_SCANCODE_MINUS, 0x0B },
@@ -214,10 +212,28 @@ static u8 amiga_raw_key(SDL_Scancode sc)
         { SDL_SCANCODE_LSHIFT, 0x60 }, { SDL_SCANCODE_RSHIFT, 0x61 }, { SDL_SCANCODE_CAPSLOCK, 0x62 },
         { SDL_SCANCODE_LCTRL, 0x63 }, { SDL_SCANCODE_RCTRL, 0x63 }, { SDL_SCANCODE_LALT, 0x64 },
         { SDL_SCANCODE_RALT, 0x65 }, { SDL_SCANCODE_LGUI, 0x66 }, { SDL_SCANCODE_RGUI, 0x67 },
-    };
+};
+
+/* 0xFF = none. */
+static u8 amiga_raw_key(SDL_Scancode sc)
+{
     for (size_t i = 0; i < SDL_arraysize(map); i++)
         if (map[i].sc == sc) return map[i].code;
     return 0xFF;
+}
+
+u8 ahost_key_char(u8 code, u16 q)
+{
+    SDL_Keymod m = SDL_KMOD_NONE;
+    if (q & IEQUALIFIER_LSHIFT) m |= SDL_KMOD_LSHIFT;
+    if (q & IEQUALIFIER_RSHIFT) m |= SDL_KMOD_RSHIFT;
+    if (q & IEQUALIFIER_CAPSLOCK) m |= SDL_KMOD_CAPS;
+    for (size_t i = 0; i < SDL_arraysize(map); i++)
+        if (map[i].code == code) {
+            SDL_Keycode k = SDL_GetKeyFromScancode(map[i].sc, m, false);
+            return k >= 0x20 && k <= 0x7E ? (u8)k : 0;
+        }
+    return 0;
 }
 
 static u16 qualifier(SDL_Keymod m, u8 code)

@@ -324,9 +324,14 @@ wxWindow* LauncherFrame::CreateOptionsPage(wxWindow* parent) {
     siren_->SetToolTip("The police car sounds its siren while it chases you, louder the closer it is. The original has "
                        "none, on the PC or the Amiga.");
 
+    auto* reset = new wxButton(page, wxID_ANY, wxString::FromUTF8("Reset &high scores…"));
+    reset->SetToolTip("Put the high scores of the version chosen (PC or Amiga) back as they were before the first game.");
+    reset->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) { AskResetScores(); });
+
     auto* all = new wxBoxSizer(wxVERTICAL);  // one section, so no heading
     all->Add(biosKeys_, 0, wxLEFT | wxRIGHT | wxTOP, margin);
     all->Add(siren_, 0, wxLEFT | wxRIGHT | wxTOP, margin);
+    all->Add(reset, 0, wxLEFT | wxRIGHT | wxTOP, margin);
     all->Add(CreatePageButtons(page, nullptr, "settings"), 0, wxEXPAND | wxALL, margin);
     page->SetSizer(all);
     return page;
@@ -656,8 +661,33 @@ void LauncherFrame::Browse(wxTextCtrl* text, bool folder, const wxString& title)
     if (dialog.ShowModal() == wxID_OK) text->SetValue(dialog.GetPath());  // raises wxEVT_TEXT
 }
 
+void LauncherFrame::AskResetScores() {
+    const GameOptions options = Options();
+    // The Amiga menu brings the Amiga's own table; without it the DOS game's is played for.
+    const bool amiga = ("," + options.amiga + ",").Contains(",menu,");
+    const wxString which = amiga ? "Amiga" : "PC";
+    const wxString question = wxString::Format(
+        "Reset the high scores of the %s version?\n\nThe ones the game starts with come back, and every name entered "
+        "so far is removed. This can't be undone.", which);
+    if (wxMessageBox(question, APP_TITLE, wxYES_NO | wxNO_DEFAULT | wxICON_WARNING, this) != wxYES) return;
+    bool changed = false;
+    wxString error;
+    if (!ResetScores(options, changed, error))
+        wxMessageBox(error, APP_TITLE, wxOK | wxICON_ERROR, this);
+    else
+        wxMessageBox(changed ? wxString::Format("The high scores of the %s version are reset.", which)
+                             : wxString::Format("The high scores of the %s version are the ones the game starts with already.", which),
+                     APP_TITLE, wxOK | wxICON_INFORMATION, this);
+}
+
 void LauncherFrame::Play() {
     Save();
+    wxString error;
+    if (!LaunchGame(Options(), error)) wxMessageBox(error, APP_TITLE, wxOK | wxICON_ERROR, this);
+}
+
+// What the game is started with: the controls' values.
+GameOptions LauncherFrame::Options() const {
     GameOptions options;
     options.program = wxFileName(program_->GetValue()).GetFullPath();
     options.gameDir = wxFileName(folder_->GetValue()).GetFullPath();
@@ -679,8 +709,7 @@ void LauncherFrame::Play() {
         options.amiga = "vehicles";
     }
     if (!options.amiga.empty()) options.amigaDisk = wxFileName(disk_->GetValue()).GetFullPath();
-    wxString error;
-    if (!LaunchGame(options, error)) wxMessageBox(error, APP_TITLE, wxOK | wxICON_ERROR, this);
+    return options;
 }
 
 void LauncherFrame::Save() {

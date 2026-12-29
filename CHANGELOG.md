@@ -1,5 +1,17 @@
 # Changelog
 
+## StrikerAUT build 4 (based on v1.2.0)
+
+- Amiga high scores: with the Amiga menu on, the table after the intro and after a game is the Amiga's own, each of
+  the top four with its car, and a new high score is entered below the big picture of the back of your car. The table
+  starts with eight names of this fork's own, not the disk's, and is kept apart from the PC version's, in a folder
+  beside the disk image; the disk is never changed. Names are typed on your own keyboard layout, and are saved at once.
+- **Options > Reset high scores** in the launcher (`--reset-scores`) puts the table of the version chosen back as it
+  was before the first game: for the Amiga the eight names again. The PC version's `SCORES` is copied to
+  `SCORES.default` before it is first changed.
+- Corvette: in first gear the engine holds up to 8200 rpm instead of 7100, and pulls all the way there. In fourth gear
+  it pulls an eighth harder, for a top speed of about 160 mph instead of 152. The other gears and cars are unchanged.
+
 ## StrikerAUT build 3 (based on v1.2.0)
 
 - A 1984 Jeep Cherokee XJ in the traffic, with the Amiga vehicles (pixel art by StrikerAUT). It takes turns with the

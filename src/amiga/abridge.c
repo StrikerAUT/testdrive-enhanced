@@ -113,6 +113,27 @@ int amiga_play_again(void)
     return r;
 }
 
+int amiga_scores_reset(char *err, size_t errlen)
+{
+    if (!adisk_open(amiga_disk, err, errlen)) return -1;
+    int r = adisk_reset("HighScores");
+    adisk_close();
+    return r;
+}
+
+int amiga_high_scores(s32 score, int car, bool first)
+{
+    amiga_screens_begin();
+    SETD16(D_g_abortKey, 0);
+    SETD16(D_g_selectedCar, first ? -1 : car);          /* high_scores: < 0 shows the credits too */
+    SETD32(D_g_totalScore, score);                      /* "Your Score" under the table */
+    s16 r = high_scores(score, (s16)car);
+    SETD32(D_g_totalScore, 0);
+    SETD16(D_g_selectedCar, -1);
+    amiga_screens_end();
+    return r;
+}
+
 void amiga_stage_results(s16 car, s16 stage, s32 avgSpeed, s16 secs, s32 score, s16 limit)
 {
     amiga_screens_begin();

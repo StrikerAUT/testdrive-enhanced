@@ -38,8 +38,9 @@ s16 high_scores(s32 score, s16 car)
         scores_enter_name(score, car, names, scores, cars);
         dirty = 1;                                      /* even if the name was left empty */
     }
-    r = scores_show(names, scores, cars);
+    /* PORT: saved before the table is shown, not after: closing the window there would lose the new name */
     if (dirty) scores_save(names, scores, cars);
+    r = scores_show(names, scores, cars);
     if (!quit_requested() && DS16(D_g_selectedCar) < 0) r = credits_show();   /* first run / attract */
 out:
     text_shutdown();                                    /* 0x132E6 */

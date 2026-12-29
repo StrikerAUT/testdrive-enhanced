@@ -49,6 +49,9 @@ void ahost_set_audio_source(void (*render)(s16 *lr, int frames));
 #define IEQUALIFIER_NUMERICPAD 0x0100
 #define IEQUALIFIER_REPEAT     0x0200
 void ahost_set_key_handler(void (*handler)(u8 code, u16 qualifier));
+/* The character a raw key gives on the player's own keyboard layout (the Amiga's was American: on a German one Y
+ * and Z would be swapped in the name entry). 0 if it is none of 0x20..0x7E. */
+u8   ahost_key_char(u8 code, u16 qualifier);
 
 /* ---- Joystick in port 2: the cursor keys or keypad digits and Space / Right Ctrl / keypad 0 for fire, or
  * the first gamepad (stick or d-pad, A or B). */

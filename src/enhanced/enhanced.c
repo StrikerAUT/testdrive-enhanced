@@ -2254,7 +2254,7 @@ void enh_crash_sequence(void)
 {
     /* What happened (sim.c): the engine revved too high, the car left the road on the left, where it goes down,
      * or it hit something: another car, the police or the rock face. */
-    bool blown = DSW(DS_rpm) > DSW(DS_car_rpm_limit), down = !blown && DSS(DS_car_x) > 0x264;
+    bool blown = DSW(DS_rpm) > sim_rpm_limit(), down = !blown && DSS(DS_car_x) > 0x264;
     crash_clear();
     if (down) fall_down();
     int fr = host_frame_rate();

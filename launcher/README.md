@@ -28,7 +28,8 @@ bindings, with its two columns, is wider (780 DIP). The window's height follows 
   * **Version:** **PC** (the DOS game, enhanced) or **Amiga** (the DOS game with the Amiga features mixed in). The
     main page then shows or hides the Amiga disk row.
   * **Options:** **Original keyboard handling** (`--bios-keys`) and **Police siren** (on by default; off:
-    `--no-siren`).
+    `--no-siren`), and **Reset high scores…**, which puts the table of the version chosen back as it was
+    before the first game (`--reset-scores`).
   * **Graphics:**
     * **Window:** **Window size** (`--scale`) and **Start in full screen** (`--fullscreen`; Alt+Enter switches).
     * **Picture:** **Resolution** (`--res-scale`, 320 x 200 to 2560 x 1600, default 1280 x 800), **Sprite detail**

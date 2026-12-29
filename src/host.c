@@ -564,6 +564,12 @@ void host_speaker(u16 divisor, bool on)
     spk_on = on;
 }
 
+void host_set_game_dir(const char *dir)
+{
+    SDL_free(game_dir);
+    game_dir = SDL_strdup(dir);
+}
+
 char *host_game_path(const char *name, bool create)
 {
     char *direct = NULL;

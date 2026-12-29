@@ -7,6 +7,7 @@
 #include <utility>
 #include <vector>
 
+#include "game.h"
 #include "keys.h"
 
 class wxButton;
@@ -70,6 +71,8 @@ private:
     // The "All Amiga features" box from the features on its page: on, off or some.
     void UpdateAllBox();
     void Browse(wxTextCtrl* text, bool folder, const wxString& title);
+    GameOptions Options() const;
+    void AskResetScores();
     void Play();
     void About();
     void Preferences();

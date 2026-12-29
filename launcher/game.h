@@ -45,5 +45,9 @@ struct GameOptions {
     wxString amigaDisk;     // --amiga-disk
 };
 
+// Puts the high scores back as they were before the first game: the Amiga's table if options.amiga has "menu", else
+// the DOS game's. On failure returns false and says why in `error`; `changed` is false when there was nothing to do.
+bool ResetScores(const GameOptions& options, bool& changed, wxString& error);
+
 // Starts the game. On failure returns false and says why in `error`.
 bool LaunchGame(const GameOptions& options, wxString& error);

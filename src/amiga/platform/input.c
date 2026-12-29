@@ -116,16 +116,12 @@ static u8 raw_key_convert(u8 code, u16 qual)
                                     "qwertyuiop[]\0" "123"
                                     "asdfghjkl;'\0\0" "456"
                                     "\0zxcvbnm,./\0" ".789";
-    static const char shifted[0x41] = "~!@#$%^&*()_+|\0" "0"
-                                      "QWERTYUIOP{}\0" "123"
-                                      "ASDFGHJKL:\"\0\0" "456"
-                                      "\0ZXCVBNM<>?\0" ".789";
     if (code & 0x80) return 0;
     if (code < 0x40) {
         bool keypad = code == 0x0F || (code >= 0x1D && code <= 0x1F) || (code >= 0x2D && code <= 0x2F) || code >= 0x3C;
-        char c = keypad ? plain[code] : (qual & (IEQUALIFIER_LSHIFT | IEQUALIFIER_RSHIFT)) ? shifted[code] : plain[code];
+        /* PORT: the player's own keyboard layout, not the USA keymap */
+        char c = keypad ? plain[code] : (char)ahost_key_char(code, qual);
         if (!c) return 0;
-        if ((qual & IEQUALIFIER_CAPSLOCK) && c >= 'a' && c <= 'z') c = (char)(c - 0x20);
         if ((qual & IEQUALIFIER_CONTROL) && c >= 0x40) c = (char)(c & 0x1F);
         return (u8)c;
     }

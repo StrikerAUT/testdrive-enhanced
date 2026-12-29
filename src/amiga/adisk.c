@@ -215,6 +215,19 @@ void adisk_close(void)
     source = NULL;
 }
 
+/* A host file in a malloc'd buffer, or NULL. */
+static u8 *load_host_file(const char *path, u32 *size)
+{
+    size_t len = 0;
+    u8 *data = SDL_LoadFile(path, &len);
+    if (!data) return NULL;
+    u8 *out = malloc(len ? len : 1);
+    memcpy(out, data, len);
+    SDL_free(data);
+    *size = (u32)len;
+    return out;
+}
+
 /* The host path a saved file would have, or NULL when there is nowhere to save. */
 static char *save_path(const char *name)
 {
@@ -222,8 +235,7 @@ static char *save_path(const char *name)
     base = base ? base + 1 : name;
     char *path = NULL;
     if (folder) {
-        path = find_in_dir(folder, base);
-        if (!path) SDL_asprintf(&path, "%s/%s", folder, base);
+        SDL_asprintf(&path, "%s/%s.saved", folder, base);
     } else if (saves) {
         SDL_asprintf(&path, "%s/%s", saves, base);
     }
@@ -240,24 +252,20 @@ bool adisk_write(const char *name, const void *data, u32 size)
     return ok;
 }
 
-u8 *adisk_read(const char *name, u32 *size)
+bool adisk_saved(const char *name)
+{
+    char *path = save_path(name);
+    bool there = path && SDL_GetPathInfo(path, NULL);
+    SDL_free(path);
+    return there;
+}
+
+/* The disk's own file, whatever was saved. */
+static u8 *read_original(const char *name, u32 *size)
 {
     char parts[8][32];
     int n = split(name, parts, 8);
     if (n == 0) return NULL;
-    if (adf) {                                                 /* a file saved earlier wins over the image */
-        char *sp = save_path(name);
-        size_t len = 0;
-        u8 *data = sp ? SDL_LoadFile(sp, &len) : NULL;
-        SDL_free(sp);
-        if (data) {
-            u8 *out = malloc(len ? len : 1);
-            memcpy(out, data, len);
-            SDL_free(data);
-            *size = (u32)len;
-            return out;
-        }
-    }
     if (adf) {
         u32 b = ROOT;
         for (int i = 0; i < n && b; i++) b = adf_find(b, parts[i]);
@@ -271,16 +279,26 @@ u8 *adisk_read(const char *name, u32 *size)
         SDL_free(path);
         path = next;
     }
-    if (!path) return NULL;
-    size_t len = 0;
-    u8 *data = SDL_LoadFile(path, &len);
+    u8 *out = path ? load_host_file(path, size) : NULL;
     SDL_free(path);
-    if (!data) return NULL;
-    u8 *out = malloc(len ? len : 1);
-    memcpy(out, data, len);
-    SDL_free(data);
-    *size = (u32)len;
     return out;
+}
+
+u8 *adisk_read(const char *name, u32 *size)
+{
+    char *path = save_path(name);                              /* a file saved earlier wins over the disk's */
+    u8 *saved = path ? load_host_file(path, size) : NULL;
+    SDL_free(path);
+    return saved ? saved : read_original(name, size);
+}
+
+int adisk_reset(const char *name)
+{
+    char *path = save_path(name);
+    if (!path) return -1;
+    int r = !SDL_GetPathInfo(path, NULL) ? 0 : SDL_RemovePath(path) ? 1 : -1;
+    SDL_free(path);
+    return r;
 }
 
 void adisk_list(void (*fn)(const char *, void *), void *ctx)

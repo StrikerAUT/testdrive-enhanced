@@ -12,7 +12,7 @@
 
 const AmigaFeature AMIGA_FEATURES[] = {
     {"intro", "AmigaIntro", "Amiga &intro", "The Amiga title sequence instead of the DOS one.", false},
-    {"menu", "AmigaMenu", "Amiga &menu", "The Amiga car selection, showroom and play-again menu.", false},
+    {"menu", "AmigaMenu", "Amiga &menu", "The Amiga car selection, showroom, play-again menu and high scores.", false},
     {"dashboards", "AmigaDashboards", "Amiga das&hboards",
      "The Amiga cockpits: each car's dashboard, gauges, steering wheel and gear knob, with the roof, the window "
      "post, the hood and the mirror; the road fills the screen above them.", true},
@@ -93,6 +93,30 @@ wxString FindAmigaDisk(const wxString& path) {
     if (folder.IsOpened() && (folder.GetFirst(&adf, "*.adf", wxDIR_FILES) || folder.GetFirst(&adf, "*.ADF", wxDIR_FILES)))
         return adf;
     return wxString();
+}
+
+bool ResetScores(const GameOptions& o, bool& changed, wxString& error) {
+    changed = false;
+    std::vector<wxString> args{o.program, "--reset-scores", "--game-dir", o.gameDir};
+    if (!o.amiga.empty()) args.insert(args.end(), {"--amiga", o.amiga, "--amiga-disk", o.amigaDisk});
+    std::vector<std::wstring> wide;
+    for (const wxString& a : args) wide.push_back(a.ToStdWstring());
+    std::vector<const wchar_t*> argv;
+    for (const std::wstring& w : wide) argv.push_back(w.c_str());
+    argv.push_back(nullptr);
+
+    wxExecuteEnv env;
+    env.cwd = wxFileName(o.program).GetPath();
+    long code;
+    {
+        wxLogNull quiet;
+        code = wxExecute(argv.data(), wxEXEC_SYNC | wxEXEC_HIDE_CONSOLE, nullptr, &env);
+    }
+    changed = code == 0;
+    if (code == 0 || code == 3) return true;  // 3: never saved, so already as they were
+    error = code == -1 ? wxString::Format("Couldn't start %s.", wxFileName(o.program).GetFullName())
+                       : wxString("The high scores couldn't be reset.");
+    return false;
 }
 
 bool LaunchGame(const GameOptions& o, wxString& error) {
