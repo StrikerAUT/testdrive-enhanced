@@ -46,6 +46,8 @@ int   flow_amiga_play_again(void);                                  /* as play_a
 int   flow_amiga_stage_results(s32 score);                          /* Amiga petrol station */
 void  flow_song_play(u16 ds_song);                                  /* snd_play_oneshot of DS:ds_song, or Amiga's */
 void  flow_song_stop(void);                                         /* snd_stop_oneshot, and the Amiga song */
+void  flow_drive_sound_start(void);                                 /* Amiga engine: the drive's sounds */
+void  flow_drive_sound_stop(void);
 void  flow_ending_song(bool on);                                    /* Amiga music: EndSuccess at the dealership */
 
 /* ---- flow_scores.c */

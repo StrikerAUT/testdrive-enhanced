@@ -54,3 +54,21 @@ enum { AMIGA_SONG_TESTDRIVE, AMIGA_SONG_TEST2, AMIGA_SONG_TESTGAS, AMIGA_SONG_EN
 void amiga_song_play(int song);
 void amiga_song_stop(void);
 bool amiga_song_playing(void);
+
+/* The Amiga's driving sounds (adrive.c): the engine and its second layer (the turbo), the tyre squeal and the radar
+ * detector's beep, made from the DOS simulation's state. */
+enum { AMIGA_CHIRP_NONE, AMIGA_CHIRP_SHORT, AMIGA_CHIRP_LONG };
+typedef struct {
+    bool frame;            /* a simulation step (12.5 Hz; the Amiga's drive frames are 12 Hz), else only the tone */
+    bool mute;             /* paused, or the sound is off */
+    s16 rpm, mph, gear;
+    s16 pedal;             /* 1 gas, 0 none, -1 brake */
+    bool skid;
+    int chirp;             /* AMIGA_CHIRP_*: the wheels spin or lock for a moment */
+} AmigaDriveSound;
+/* Starts the loops for the Amiga car `car` (they fade in). False if the samples are not on the disk. */
+bool amiga_drive_sound_start(int car);
+void amiga_drive_sound_tick(const AmigaDriveSound *s);
+void amiga_drive_sound_radar(void);
+/* The engine fades out by itself (2.4 s), like the Amiga's. */
+void amiga_drive_sound_stop(void);

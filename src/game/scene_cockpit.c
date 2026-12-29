@@ -59,6 +59,7 @@ void draw_dashboard_dynamic(void)
             if (!((s16)bx < (s16)DSW(DS_r_road_ptr))) {                   /* sub bx,[186F] ; jl */
                 bx = (u16)(bx - DSW(DS_r_road_ptr));
                 snd_play_oneshot(far_make(DGROUP, 0x0B0F));
+                flow_radar_beep();                                        /* AMIGA engine */
                 bx = (u16)((bx >> 2) & 0xFC);
                 rad = scene_ds_far((u16)(0x13C3 + bx));                  /* rad5, rad4, ... */
                 lit = true;

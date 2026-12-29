@@ -9,6 +9,7 @@
 int  game_main(void);                   /* 0x0010 main (launcher password / protection dropped) */
 int  run_game(void);                    /* 0x1030 */
 int  run_stage(void);                   /* 0x1DC0 per-frame stage loop: -1 abort/demo end, 0 game over, 1 stage done */
+void flow_radar_beep(void);             /* AMIGA: the detector is lit; with the Amiga engine sound it beeps */
 
 /* ---- scene_render (game/scene*.c) -------------------------------------------------------------- */
 void stage_init_road_ptr(void);         /* 0x1F4E */

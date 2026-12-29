@@ -13,6 +13,9 @@ void timer_host_tick(void);
 /* Replacement for hooking INT 8 during driving (0x4908 installs 0x3B1F, 0x1F29 restores): the ISR is
  * responsible for calling timer_isr() first, as the original far-calls the old vector. NULL removes it. */
 void timer_set_driving_isr(void (*isr)(void));
+/* AMIGA: `tick` makes the drive's sounds, called after every timer tick (also while paused); the speaker's notes are
+ * silent meanwhile. NULL: the speaker again. */
+void timer_set_drive_sound(void (*tick)(void));
 
 void timer_install_menu(void);      /* 0x699E */
 void timer_install_drive(void);     /* 0x698C */

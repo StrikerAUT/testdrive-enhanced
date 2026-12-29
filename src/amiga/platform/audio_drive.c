@@ -87,7 +87,7 @@ void radar_beep(void)                            /* 0x26C50 */
     if (D16(D_sfx_enabled)) play_sample(D32(D_sfx_radar), 0, 0x40);   /* D:0344 */
 }
 
-void engine_sound_start(void)                    /* 0x26C70 */
+static void start_loops(bool wait)               /* 0x26C70 */
 {
     sfx_set_song_channels(0);                    /* 0x12432: all four channels are the drive's */
 
@@ -100,15 +100,20 @@ void engine_sound_start(void)                    /* 0x26C70 */
 
     start_channel(squeal + h, sample_len(squeal), 1, 0x166, 0, -1);   /* 0x26C7C: squeal, native ~10 kHz */
     start_channel(turbo  + h, sample_len(turbo),  2, 0x320, 0, -1);   /* 0x26C9C: the turbo layer */
-    dos_Delay(2);                                                     /* 0x26CBC: the sfx server needs 2 ticks */
+    if (wait) dos_Delay(2);                                           /* 0x26CBC: the sfx server needs 2 ticks */
     start_channel(engine + h, sample_len(engine), 3, 0x320, 0, -1);   /* 0x26CC6: the engine */
-    dos_Delay(2);                                                     /* 0x26CE6 */
+    if (wait) dos_Delay(2);                                           /* 0x26CE6 */
     if (D16(D_sfx_enabled)) {                                         /* 0x26CF0 */
         sfx_slide_volume(3, 0x3F, 0x7000);       /* 0x3F0000 / 0x7000 = 144 ticks = 2.4 s fade-in */
         SETD16(D_skid_amount, 0);                /* D:19BC */
         SETD16(D_squeal_env, 0xFFFF);            /* D:15FE */
     }
 }
+
+void engine_sound_start(void) { start_loops(true); }
+
+/* The waits only separate the starts of the loops; the DOS game's clock would run on during them. */
+void engine_sound_start_loops(void) { start_loops(false); }
 
 void engine_sound_fade_out(void)                 /* 0x26D16: stage end, crash, quit */
 {
@@ -174,7 +179,11 @@ void engine_sound_update(void)
 {
     squeal_update();                             /* 0x26E26 */
     bump_update();                               /* 0x26EE2 */
+    engine_sound_tone();
+}
 
+void engine_sound_tone(void)
+{
     s16 rpm = DS16(D_rpm);                       /* D:191A */
     if (rpm < 0x320) rpm = 0x320;                /* 800 rpm floor */
     s16 per = (s16)divu_w(0x249988u, (u16)rpm);  /* 2398600 / rpm */

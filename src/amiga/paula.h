@@ -32,3 +32,8 @@ void paula_set_level4_handler(void (*handler)(void));
 /* The A500's LED low-pass filter (CIA-A PRA bit 1; the game never changes it, so it is on). The fixed RC
  * low-pass of the A500 output stage is always applied. */
 void paula_set_led_filter(bool on);
+
+/* Not Paula's: the output's volume (0..1, reached in 10 ms) and how far the two sides are mixed together (0 = the
+ * Amiga's hard left and right, 1 = both in the middle), reached in `seconds`. */
+void paula_set_gain(double gain);
+void paula_set_mix(double mix, double seconds);

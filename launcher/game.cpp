@@ -17,6 +17,9 @@ const AmigaFeature AMIGA_FEATURES[] = {
      "The Amiga cockpits: each car's dashboard, gauges, steering wheel and gear knob, with the roof, the window "
      "post, the hood and the mirror; the road fills the screen above them.", true},
     {"music", "AmigaMusic", "Amiga m&usic", "The Amiga songs, on an emulated Paula, instead of the PC speaker's.", false},
+    {"engine", "AmigaEngine", "Amiga &engine sound",
+     "The Amiga's sampled sounds while driving instead of the PC speaker's: the engine, which follows the revs and "
+     "the gas, the turbo, the squealing tyres and the radar detector.", false},
     {"projection", "AmigaProjection", "Amiga &projection",
      "The road's shape as the Amiga draws it: gentler bends and crests, turning up to 90 degrees.", true},
     {"sky", "AmigaSky", "Amiga s&ky", "The Amiga's blue sky with drifting clouds instead of the mountains.", true},

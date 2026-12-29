@@ -9,6 +9,7 @@ typedef struct {
     bool menu;         /* car selection, showroom and the play-again menu */
     bool dashboards;   /* the cockpits: dashboard, gauges, wheel, gear knob, roof, post, hood, mirror */
     bool music;        /* the songs, played on the emulated Paula */
+    bool engine;       /* the driving sounds: engine, turbo, tyre squeal, radar detector */
     bool projection;   /* the road's shape: the Amiga's walk of the road records */
     bool sky;          /* the blue sky with drifting clouds */
     bool cliffs;       /* the brown rock face */
@@ -22,8 +23,8 @@ typedef struct {
 extern AmigaOpts amiga;
 extern const char *amiga_disk;     /* --amiga-disk; default "Game Amiga" */
 
-/* Parses the --amiga list: "all" or names separated by commas (intro, menu, dashboards, music, projection,
- * sky, cliffs, traffic, vehicles, cops, wide-roads, signs). False if a name is unknown. */
+/* Parses the --amiga list: "all" or names separated by commas (intro, menu, dashboards, music, engine,
+ * projection, sky, cliffs, traffic, vehicles, cops, wide-roads, signs). False if a name is unknown. */
 bool amiga_parse(const char *list);
 /* True if any feature needs the Amiga disk. */
 bool amiga_any(void);

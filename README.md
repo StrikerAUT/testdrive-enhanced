@@ -96,7 +96,7 @@ Or `make run GAME_DIR=Game SCALE=3`.
 | `--no-siren` | No police siren, like the original (by default the police car sounds one while it chases you) |
 | `--fullscreen` | Start in full screen |
 | `--keys NAME=CODE,...` | Key bindings while driving (the launcher's Game settings > Key bindings; names in `src/keybind.c`) |
-| `--amiga LIST` | Amiga features: `all`, or any of `intro,menu,dashboards,music,projection,sky,cliffs,traffic,vehicles,cops,wide-roads,signs` |
+| `--amiga LIST` | Amiga features: `all`, or any of `intro,menu,dashboards,music,engine,projection,sky,cliffs,traffic,vehicles,cops,wide-roads,signs` |
 | `--amiga-disk PATH` | The Amiga disk: the `.adf`, a folder holding it, or a folder with its files (default `Game Amiga`) |
 | `--check` | Verify `TDEGA.EXE` loads and exit, without opening a window |
 
@@ -186,6 +186,16 @@ the radar measured.
 
 With the Amiga cops (`--amiga cops`) the police car keeps the Amiga's speed but starts 20 road units behind you
 instead of 30, so it shows in the mirror at once.
+
+### Amiga engine sound
+
+With `--amiga engine` (**Game settings > Amiga features > Amiga engine sound** in the launcher) the drive has the
+Amiga's sampled sounds, read from the Amiga disk, instead of the PC speaker's tone. They are played by the Amiga's own
+code on the emulated Paula: the engine's pitch follows the revs; a second layer gets louder with the gas and the revs,
+and above 90 mph, and falls silent when braking (the turbo in the Porsche and the Lotus, an octave lower in the other
+cars). The tyres squeal and the radar detector beeps as on the Amiga. Three things differ from it: the sounds come from
+the middle instead of hard left and right, the squeal fades in and out because the DOS simulation only knows whether
+the car skids, not how much, and a change down at too high a speed squeals briefly in place of the PC's grinding noise.
 
 ### Optional crash sound (PC and Amiga mode)
 

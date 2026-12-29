@@ -68,6 +68,8 @@
 #define draw_shape_on_view am_draw_shape_on_view
 #define engine_sound_fade_out am_engine_sound_fade_out
 #define engine_sound_start am_engine_sound_start
+#define engine_sound_start_loops am_engine_sound_start_loops
+#define engine_sound_tone am_engine_sound_tone
 #define engine_sound_update am_engine_sound_update
 #define engine_update am_engine_update
 #define erase_rect am_erase_rect
@@ -161,10 +163,12 @@
 #define paula_intenar am_paula_intenar
 #define paula_intreq am_paula_intreq
 #define paula_intreqr am_paula_intreqr
+#define paula_set_gain am_paula_set_gain
 #define paula_set_lc am_paula_set_lc
 #define paula_set_led_filter am_paula_set_led_filter
 #define paula_set_len am_paula_set_len
 #define paula_set_level4_handler am_paula_set_level4_handler
+#define paula_set_mix am_paula_set_mix
 #define paula_set_per am_paula_set_per
 #define paula_set_vol am_paula_set_vol
 #define play_again_menu am_play_again_menu

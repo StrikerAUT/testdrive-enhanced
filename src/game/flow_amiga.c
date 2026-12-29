@@ -81,6 +81,57 @@ void flow_song_stop(void)
     snd_stop_oneshot();
 }
 
+/* Every timer tick (100 Hz) of a drive with the Amiga's sounds. The tone follows the slewed rpm, as the speaker's
+ * does; the rest goes by the simulation's steps, every 8th tick. */
+static void drive_sound_tick(void)
+{
+    static u8 count, grind, held, from_gear;
+    static s16 rpm;
+    AmigaDriveSound s = {
+        .frame = (++count & 7) == 0,
+        .mute = DSB(DS_modal_pause) != 0 || !(DSB(DS_snd_flags) & 4),
+        .rpm = DSS(DS_rpm_smooth), .mph = (s16)(DSW(DS_g_carSpeedFixed) >> 8), .gear = DSB(DS_gear),
+        .pedal = DSC(DS_throttle_in), .skid = DSB(DS_skidding) == 1,
+    };
+    if (s.frame) {
+        /* The Amiga's squeals: the clutch let in with high revs in first (long), and the change from first to
+         * second when the revs drop by more than 1600 (short). The DOS game's grinding noise after a change down
+         * at too high a speed has no Amiga counterpart: the short one too. */
+        u8 g = DSB(DS_grind_timer), h = DSB(DS_fire_held);
+        if (g > grind) s.chirp = g >= 0x10 ? AMIGA_CHIRP_LONG : AMIGA_CHIRP_SHORT;
+        else if (held && !h && from_gear == 1 && s.gear == 2 && s.pedal >= 0 && rpm - DSS(DS_rpm) > 1600)
+            s.chirp = AMIGA_CHIRP_SHORT;
+        grind = g;
+        held = h;
+        if (!h) from_gear = (u8)s.gear;
+        rpm = DSS(DS_rpm);
+    }
+    amiga_drive_sound_tick(&s);
+}
+
+/* The start of a drive or of the next life; without the Amiga's samples the speaker keeps playing. */
+void flow_drive_sound_start(void)
+{
+    if (!amiga.engine) return;
+    int car = amiga_car_of_dos(DSS(DS_g_selectedCar));
+    if (amiga_drive_sound_start(car)) timer_set_drive_sound(drive_sound_tick);
+}
+
+void flow_drive_sound_stop(void)
+{
+    if (!amiga.engine) return;
+    timer_set_drive_sound(NULL);
+    amiga_drive_sound_stop();
+}
+
+void flow_radar_beep(void)
+{
+    static u64 last;                                      /* called every frame while the lamp is lit: beep once */
+    u64 now = host_time_ns();
+    if (now - last > 200000000u) amiga_drive_sound_radar();
+    last = now;
+}
+
 void flow_ending_song(bool on)
 {
     if (!amiga.music) return;

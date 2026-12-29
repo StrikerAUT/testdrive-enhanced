@@ -32,6 +32,20 @@ void paula_set_vol(int ch, u16 vol)     { chan[ch & 3].vol = vol > 64 ? 64 : vol
 void paula_set_level4_handler(void (*handler)(void)) { level4 = handler; }
 void paula_set_led_filter(bool on) { led_filter = on; }
 
+static double gain = 1, gain_to = 1, mix, mix_to, mix_step;
+
+void paula_set_gain(double g) { gain_to = g; }
+void paula_set_mix(double m, double seconds)
+{
+    mix_to = m;
+    mix_step = fabs(mix_to - mix) / (seconds * AUDIO_RATE);
+}
+
+static double toward(double v, double to, double by)
+{
+    return v < to ? fmin(v + by, to) : fmax(v - by, to);
+}
+
 static u32 pass_bytes(const Channel *c) { return (c->len ? c->len : 0x10000u) * 2u; }
 
 static void raise(int ch)
@@ -127,6 +141,11 @@ static void render(s16 *lr, int frames)
         int l, r;
         step(&l, &r);
         double fl = filter(0, l * 2.0), fr = filter(1, r * 2.0);   /* each side at most +-16384 before x2 */
+        gain = toward(gain, gain_to, 100.0 / AUDIO_RATE);
+        mix = toward(mix, mix_to, mix_step);
+        double mid = (fl + fr) / 2 * mix;
+        fl = gain * (fl * (1 - mix) + mid);
+        fr = gain * (fr * (1 - mix) + mid);
         lr[2 * i] = (s16)(fl > 32767 ? 32767 : fl < -32768 ? -32768 : fl);
         lr[2 * i + 1] = (s16)(fr > 32767 ? 32767 : fr < -32768 ? -32768 : fr);
     }
@@ -136,6 +155,8 @@ void paula_init(void)
 {
     memset(chan, 0, sizeof chan);
     dmacon = intena = intreq = 0;
+    gain = gain_to = 1;
+    mix = mix_to = 0;
     const double pi = 3.14159265358979323846;
     rc_a = 1.0 - exp(-2.0 * pi * 4420.0 / AUDIO_RATE);
     double k = tan(pi * 3275.0 / AUDIO_RATE), q = sqrt(0.5);

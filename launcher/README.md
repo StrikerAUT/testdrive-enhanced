@@ -41,7 +41,7 @@ bindings, with its two columns, is wider (780 DIP). The window's height follows 
     * **Default** puts everything on the page back.
   * **Amiga features** (`--amiga`; greyed out unless the version is Amiga): **All Amiga features** checks or
     clears all of them (it shows a mixed state when only some are checked), and any mix can be played: **Amiga
-    intro**, **menu**, **music**, **traffic speed**, **cops**, **wide roads** and **road signs** (the picture
+    intro**, **menu**, **music**, **engine sound**, **traffic speed**, **cops**, **wide roads** and **road signs** (the picture
     ones are under Graphics). Point at one for what it does.
   * **Key bindings:** the driving and game keys, in two groups. Click a key and press the new one ("Press new
     key"; Shift, Ctrl or Alt can be held with it, Esc cancels, **No key** leaves the action without one). Keys are

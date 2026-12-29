@@ -264,6 +264,7 @@ int run_stage(void)
     kb_set_active(true);                                  /* PORT: key bindings while driving */
     sim_amiga_stage_begin();                              /* AMIGA */
     enh_stage_begin();                                    /* ENH: enhanced renderer */
+    flow_drive_sound_start();                             /* AMIGA: the Amiga's engine sound */
     /* ENH developer aid: TD_ENH_ENDING=1 goes from the start of the first drive straight to the ending. */
     static bool ending_done;
     bool end_now = !ending_done && DSW(DS_demo_mode) == 0 && getenv("TD_ENH_ENDING") != NULL;
@@ -298,6 +299,7 @@ int run_stage(void)
         if (ev <= 2) {                                    /* signed byte jg: >= 0x80 also lands here */
             if (DSW(DS_g_carSpeedFixed) != 0) continue;   /* wait until the car has stopped */
             snd_stop_all();
+            flow_drive_sound_stop();                      /* AMIGA */
             DSW(DS_g_avgSpeed) = (u16)(DSW(DS_road_pos) - DSW(DS_STAGE_START + DSW(DS_g_stage) * 2) - 0x2D);
             if (DSW(DS_g_stage) == 4) {
                 flow_ending_song(true);                   /* AMIGA: EndSuccess with the Amiga music */
@@ -312,6 +314,7 @@ int run_stage(void)
         }
         /* ev >= 3: crash */
         snd_stop_all();
+        flow_drive_sound_stop();                          /* AMIGA */
         DSB(DS_clock_running) = 0;
         DSW(DS_g_stageTime) = (u16)(DSW(DS_g_stageTime) + 0xF0);
         if (DSW(DS_g_stageTime) > STAGE_CLOCK_MAX) DSW(DS_g_stageTime) = STAGE_CLOCK_MAX;   /* ENH: 45:30 */
@@ -329,9 +332,11 @@ int run_stage(void)
         reset_car_state();
         enh_life_reset();
         snd_set_loop(far_make(DGROUP, DS_SONG_INGAME));
+        flow_drive_sound_start();                         /* AMIGA */
     }
     kb_set_active(false);
     snd_stop_all();
+    flow_drive_sound_stop();                              /* AMIGA */
     enh_stage_end();
     /* the three descriptors are offsets into the code-segment pool (push cs; push [DS:08B2]) — LIFO */
     gfx_free_buffer(far_make(CODE_SEG, DSW(DS_buf_desc_c)));

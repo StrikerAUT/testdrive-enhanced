@@ -10,6 +10,7 @@ static u16 spk_divisor;           /* last value latched into PIT channel 2 */
 static u8  spk_port61;            /* bits 0-1 of port 61h (gate + speaker data) */
 static bool timer_hooked;         /* INT 8 vector == CS:6A1F (checked by 0x694A) */
 static void (*driving_isr)(void);
+static void (*drive_sound)(void);  /* AMIGA: the Amiga's driving sounds play in place of the speaker's */
 
 /* DS layout of the song pointers: segment word first, offset word second. */
 #define SND_PTR_SEG       0x642C
@@ -39,6 +40,12 @@ void timer_host_tick(void)
 {
     if (driving_isr) driving_isr();
     else timer_isr();
+    if (drive_sound) drive_sound();
+}
+
+void timer_set_drive_sound(void (*tick)(void))
+{
+    drive_sound = tick;
 }
 
 void timer_set_driving_isr(void (*isr)(void))
@@ -106,7 +113,8 @@ static void snd_fetch(void)
              * shipped data only uses shifts 0 and 3. */
             ax = (cl == 0) ? 0 : (cl >= 16 ? 0 : (u16)(ax >> cl));
             DSW(DS_note_cut) = ax;
-            spk_note(DSW((u16)(DS_note_div + op * 2)));          /* divisor read at fetch time */
+            if (drive_sound) spk_off();                          /* AMIGA */
+            else spk_note(DSW((u16)(DS_note_div + op * 2)));          /* divisor read at fetch time */
             return;
         }
 

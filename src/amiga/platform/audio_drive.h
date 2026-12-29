@@ -10,3 +10,7 @@ void radar_beep(void);                   /* 0x26C50 */
 void engine_sound_start(void);           /* 0x26C70 */
 void engine_sound_fade_out(void);        /* 0x26D16 */
 void engine_sound_update(void);          /* 0x26D4E: once per drive frame */
+
+/* For the DOS game's drive (../adrive.c): the start without its two waits, and the engine's part of the update. */
+void engine_sound_start_loops(void);
+void engine_sound_tone(void);

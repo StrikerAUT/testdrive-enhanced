@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Amiga engine sound (`--amiga engine`, on the launcher's Amiga features page): the Amiga's sampled sounds while
+  driving in place of the PC speaker's. The engine follows the revs, a second layer comes in with the gas and above
+  90 mph (the turbo in the Porsche and the Lotus), and the tyre squeal and the radar detector are the Amiga's too.
+
 ## StrikerAUT build 2 (based on v1.2.0)
 
 - Amiga vehicles (`--amiga vehicles`, on the launcher's Graphics page, for the PC version too): the Amiga's truck, sports car, van and
