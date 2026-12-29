@@ -4,7 +4,7 @@ An enhanced version of the EGA *Test Drive* (1987) by Accolade / Distinctive Sof
 SDL3. The game itself is the faithful C reimplementation from
 [test-drive-sdl3](https://github.com/kylofon/test-drive-sdl3) Parts of the Amiga release can be mixed in through the launcher. It is not an emulator - the original data is not redistributed, and you need to get it yourself.
 
-## This fork: StrikerAUT build 7
+## This fork: StrikerAUT build 8
 
 Based on [kylofon's Test Drive Enhanced](https://github.com/kylofon/testdrive-enhanced) 1.2.0. Download it from
 [this fork's releases](https://github.com/StrikerAUT/testdrive-enhanced/releases). It adds, among other things
@@ -20,12 +20,14 @@ Based on [kylofon's Test Drive Enhanced](https://github.com/kylofon/testdrive-en
 * A strip of the bonnet in view while driving, in the shape and colour of each car.
 * The Amiga's insects on the windscreen at high speed, and graffiti on the rock face:
   a rare smiley, a snail, a speed camera, a chequered flag and a line of writing on every stage.
+* A pause after a crash that shows the lives left, so you are not back on the road before you are ready.
 * A dented bonnet in the car's colour after a crash, and a fall down the hillside before the windscreen breaks.
 * The Amiga's ending, and an Amiga projection you can drive with.
 
 | | |
 |---|---|
 | ![Jaguar XJ220, PC](docs/screenshots/xj220-pc.png) The Jaguar XJ220 in the PC version | ![Jaguar XJ220, Amiga](docs/screenshots/xj220-amiga.png) And in the Amiga version |
+| ![Lives left](docs/screenshots/lives-left.png) After a crash: the lives left | ![Graffiti](docs/screenshots/graffiti/stage1-grandma-was-faster.png) Graffiti in stage 1 |
 | ![Crash into the Jeep](docs/screenshots/jeep-crash.png) The Jeep, and what is left of the bonnet | ![Off the road](docs/screenshots/cliff-fall.png) Off the road on the left |
 | ![Insects on the windscreen](docs/screenshots/insects.png) The Amiga's insects on the windscreen (more than usual) | ![Smiley](docs/screenshots/smiley.png) The smiley on the rock face |
 | ![The Porsche's bonnet](docs/screenshots/bonnet-porsche.png) The bonnet in view, here the Porsche's | ![All five bonnets](docs/screenshots/bonnets.png) Countach, Lotus, Porsche, Testarossa and Corvette, Amiga and PC |
@@ -55,6 +57,7 @@ You need the files of the original DOS *Test Drive*. They are not included.
    ├── Test Drive Enhanced.exe  <- the launcher
    ├── testdrive-enhanced.exe   <- the game
    ├── SDL3.dll
+   ├── assets\                  <- the Jaguar XJ220
    ├── libiconv-2.dll
    └── (the other files from the zip)
    ```
