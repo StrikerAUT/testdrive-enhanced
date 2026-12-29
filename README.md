@@ -4,7 +4,7 @@ An enhanced version of the EGA *Test Drive* (1987) by Accolade / Distinctive Sof
 SDL3. The game itself is the faithful C reimplementation from
 [test-drive-sdl3](https://github.com/kylofon/test-drive-sdl3) Parts of the Amiga release can be mixed in through the launcher. It is not an emulator - the original data is not redistributed, and you need to get it yourself.
 
-## This fork: StrikerAUT build 6
+## This fork: StrikerAUT build 7
 
 Based on [kylofon's Test Drive Enhanced](https://github.com/kylofon/testdrive-enhanced) 1.2.0. Download it from
 [this fork's releases](https://github.com/StrikerAUT/testdrive-enhanced/releases). It adds, among other things
@@ -17,12 +17,14 @@ Based on [kylofon's Test Drive Enhanced](https://github.com/kylofon/testdrive-en
 * The Amiga's high-score table and name entry, with the back of your car, and a button to reset the high scores.
 * A Corvette that revs up to 8200 rpm, pulls harder in fourth gear and skids a little sooner.
 * A strip of the bonnet in view while driving, in the shape and colour of each of the five cars.
+* The Amiga's insects on the windscreen at high speed, and a rare smiley sprayed on the rock face.
 * A dented bonnet in the car's colour after a crash, and a fall down the hillside before the windscreen breaks.
 * The Amiga's ending, and an Amiga projection you can drive with.
 
 | | |
 |---|---|
 | ![Crash into the Jeep](docs/screenshots/jeep-crash.png) The Jeep, and what is left of the bonnet | ![Off the road](docs/screenshots/cliff-fall.png) Off the road on the left |
+| ![Insects on the windscreen](docs/screenshots/insects.png) The Amiga's insects on the windscreen (more than usual) | ![Smiley](docs/screenshots/smiley.png) The smiley on the rock face |
 | ![The Porsche's bonnet](docs/screenshots/bonnet-porsche.png) The bonnet in view, here the Porsche's | ![All five bonnets](docs/screenshots/bonnets.png) Countach, Lotus, Porsche, Testarossa and Corvette, Amiga and PC |
 | ![Amiga name entry](docs/screenshots/amiga-name-entry.png) A new Amiga high score | ![Amiga high scores](docs/screenshots/amiga-high-scores.png) The Amiga's high scores, as the game starts |
 | ![Yellow RX-7](docs/screenshots/yellow-rx7.png) The yellow RX-7 | ![Amiga truck, police in the mirror](docs/screenshots/amiga-traffic.png) Amiga truck ahead, police in the mirror |

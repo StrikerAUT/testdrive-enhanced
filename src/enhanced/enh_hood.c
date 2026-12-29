@@ -62,9 +62,9 @@ static const struct { struct { s16 x; double h; } p[FLAT_PTS]; s16 lines[4]; } F
     /* Lotus: the lowest and flattest */
     { { { -20, 2 }, { 6, 4 }, { 24, 4.4 }, { 60, 4 }, { 120, 4.4 }, { 175, 4.8 }, { 230, 4.4 }, { 272, 4 }, { 296, 4.4 },
         { 312, 4 }, { 330, 2 }, { 360, 1 } }, { 58, 274, 0, 0 } },
-    /* Porsche: the round wings with the headlamps stand high beside the low lid */
-    { { { -20, 3 }, { 2, 6 }, { 18, 8.4 }, { 32, 9 }, { 46, 8 }, { 62, 5 }, { 84, 4 }, { 175, 5 }, { 262, 4 }, { 282, 8 },
-        { 300, 9 }, { 324, 6 } }, { 66, 260, 0, 0 } },
+    /* Porsche: the round wings with the headlamps stand high beside the low, straight lid, the same on both sides */
+    { { { -24, 4.6 }, { 26, 9 }, { 76, 4.6 }, { 244, 4.6 }, { 294, 9 }, { 344, 4.6 }, { 400, 4.6 }, { 410, 4.6 }, { 420, 4.6 },
+        { 430, 4.6 }, { 440, 4.6 }, { 450, 4.6 } }, { 0 } },
     /* Testarossa: wide, hardly curved */
     { { { -20, 3 }, { 4, 5.4 }, { 24, 6.4 }, { 46, 6 }, { 72, 5 }, { 120, 5 }, { 175, 5.4 }, { 230, 5 }, { 274, 5.2 }, { 294, 6.4 },
         { 312, 5.6 }, { 340, 3 } }, { 70, 262, 0, 0 } },
@@ -98,12 +98,13 @@ void hood_flat(int car, bool amiga_colours, int base, int bottom)
     memset(flat, 0, sizeof flat);
     for (int x = 0; x < 320; x++) {
         double h = flat_height(car, x + 0.5), slope = car == 4 ? 0 : flat_height(car, x + 2.5) - flat_height(car, x - 1.5);
+        if (car == 2 && x >= 160) slope = -slope;          /* the Porsche's wings are lit alike */
         int top = (int)floor(h + 0.5);
         for (int y = base - top; y < bottom; y++) {
             double up = (base - 0.5 - y) / h;              /* 0 at the dashboard .. 1 at the far edge */
             double v = 2.1 + 2.0 * (up < 0 ? 0 : up) + 1.4 * slope;    /* the light comes from the upper left; the
                                                                         * Corvette's is even, for a smooth lid */
-            int i = (int)floor(v + (BAYER[y & 3][x & 3] + 0.5) / 16.0);
+            int i = (int)floor(v + (BAYER[y & 3][(car == 2 && x >= 160 ? 319 - x : x) & 3] + 0.5) / 16.0);
             i = i < 1 ? 1 : i > SHADES - 2 ? SHADES - 2 : i;
             if (y == base - top) i = slope < -0.5 ? SHADES - 3 : edge;
             flat[y * 320 + x] = 0xFF000000u | ramp[i];

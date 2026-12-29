@@ -1,5 +1,14 @@
 # Changelog
 
+## StrikerAUT build 7 (based on v1.2.0)
+
+- Insects hit the windscreen at 85 mph and more, as on the Amiga: with its pictures and its odds, about one in a minute
+  and a half at that speed. They stay until the next stage or car. They come with the Amiga dashboards; the PC version never
+  had them.
+- A smiley is sprayed on the rock face, once in the second and once in the last stage, somewhere else each time. It is an
+  addition of this fork: the original PC and Amiga data have none.
+- Porsche: the bonnet in view is the same on both sides, with a straight lid between the wings.
+
 ## StrikerAUT build 6 (based on v1.2.0)
 
 - A strip of the bonnet shows above the dashboard while driving, in the shape and the showroom colour of each car, in

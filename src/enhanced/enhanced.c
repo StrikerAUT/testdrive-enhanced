@@ -1745,6 +1745,74 @@ void enh_mirror_sprite(FarPtr and_mask, FarPtr or_image, s16 x, s16 y, u16 clip_
     mirror_cut(or_image, OP_OR, x, y, clip_x, clip_y);
 }
 
+/* A smiley sprayed on the rock face: not in the original games, but in some players' memory. It is once
+ * on the second and once on the last stage, somewhere else each time (enh_stage_begin); 0: none. It lies on the wall, so it is seen in perspective. */
+#define GRAF_PX    26                       /* pixels across and down */
+#define GRAF_SIZE  30.0                     /* its size on the wall, in units (about 2.7 m) */
+#define GRAF_FOOT  8.0                      /* its lower edge above the road */
+static const char GRAFFITI[GRAF_PX][GRAF_PX + 1] = {
+    ".........########.........",
+    "......#####....#####......",
+    "....####..........####....",
+    "...###..............###...",
+    "..###................###..",
+    "..##..................##..",
+    ".##.....##......##.....##.",
+    ".##.....##......##.....##.",
+    "##......##......##......##",
+    "##......##......##......##",
+    "##......##......##......##",
+    "#........................#",
+    "#........................#",
+    "#....#..............#....#",
+    "##...##............##...##",
+    "##....##..........##....##",
+    ".##....##........##....##.",
+    ".##.....###....###.....##.",
+    "..##......######......##..",
+    "..###......#...#.....###..",
+    "...###.....#........###...",
+    "....####...#......####....",
+    "....#.#####....#####......",
+    "....#....########..#......",
+    "....#..............#......",
+    "...................#......",
+};
+static u16 graf_unit;
+static u32 own_seed;
+
+/* The renderer's own random numbers: the simulation's (rand8) must not change. */
+static u32 own_rand(void)
+{
+    own_seed = own_seed * 1103515245u + 12345u;
+    return own_seed >> 16 & 0x7FFF;
+}
+
+static void draw_graffiti(int b0, int b1)
+{
+    int i = (s16)(u16)(graf_unit - base_pos);
+    if (!graf_unit || i < 1 || i + 2 >= nrows) return;
+    const double half = GRAF_SIZE / 2, zc = rows[i].Z, z0 = zc - half, z1 = zc + half;
+    const u32 paint = 0xF2D21B;
+    for (int r = b0; r < b1; r++) {
+        double y = row_y(r);
+        for (int c = RW / 3; c < RW; c++) {
+            size_t p = (size_t)r * RW + c;
+            double z = zbuf[p];
+            if (mat[p] != 2 || z <= z0 || z >= z1 || z <= rows[0].Z + 0.01) continue;
+            int n = i;                                     /* the road's height beside this piece of wall */
+            while (n > 0 && rows[n].Z > z) n--;
+            while (n + 1 < nrows - 1 && rows[n + 1].Z <= z) n++;
+            const Row *a = &rows[n], *b = &rows[n + 1];
+            double t = (1 / a->Z - 1 / z) / (1 / a->Z - 1 / b->Z);
+            double up = (a->sy + (b->sy - a->sy) * t - y) * z / 180.0 - GRAF_FOOT;
+            int gx = (int)((z1 - z) / GRAF_SIZE * GRAF_PX), gy = (int)floor((1 - up / GRAF_SIZE) * GRAF_PX);
+            if (gx < 0 || gx >= GRAF_PX || gy < 0 || gy >= GRAF_PX || GRAFFITI[gy][gx] != '#') continue;
+            col[p] = blend(col[p], hazed(paint, z), 0.85f);
+        }
+    }
+}
+
 static void sort_objects(void) { qsort(items, (size_t)nitems, sizeof items[0], item_cmp); }
 
 static void draw_objects(int b0, int b1)
@@ -1898,6 +1966,7 @@ static void render_band(int i, void *ctx)
     clear_rows(b0, b1);
     draw_road(b0, b1);
     draw_background(b0, b1);
+    draw_graffiti(b0, b1);
     draw_objects(b0, b1);
     resolve_rows(o0, o1);
 }
@@ -2078,6 +2147,56 @@ static void draw_mirror_cars(u32 *px, int k)
         }
 }
 
+/* AMIGA dashboards: insects on the windscreen, as the Amiga's draw_bugs (0x1E7D2) has them. From 85 mph on, one comes
+ * with a chance of 1 in 1024 a drive frame (12 a second); it is a dark speck for five frames and then one of four
+ * splats, which stay until the car is changed. */
+#define MAX_BUGS 30
+static struct { int x, y, left; const AmigaImage *img; } bugs[MAX_BUGS];
+static int nbugs;
+static u16 bug_time;
+static u32 bug_px[200 * 320];               /* what is on the glass, 0xFFRRGGBB; 0: nothing */
+
+static void bugs_clear(void)
+{
+    nbugs = 0;
+    memset(bug_px, 0, sizeof bug_px);
+}
+
+static void bugs_step(void)
+{
+    if (!amiga_dash_active() || DSW(DS_g_stageTime) == bug_time) return;
+    bug_time = DSW(DS_g_stageTime);
+    bool changed = false;
+    const AmigaImage *fly = amiga_image(ROAD_SHP, "bug1", NULL);
+    if (fly && nbugs < MAX_BUGS && DSB(DS_g_carSpeedFixed + 1) >= 85 && (own_rand() & 0x3FF) == 0) {
+        bugs[nbugs].x = (int)(own_rand() & 0xFF) + 0x20;
+        bugs[nbugs].y = (int)(own_rand() & 0x7F);
+        bugs[nbugs].left = 5;
+        bugs[nbugs++].img = fly;
+        changed = true;
+    }
+    for (int i = 0; i < nbugs; i++) {
+        if (!bugs[i].left) continue;
+        bugs[i].y -= 2;
+        if (--bugs[i].left == 0) {                         /* the splat */
+            char n[5] = "bugA";
+            n[3] = (char)('A' + (own_rand() & 3));
+            bugs[i].img = amiga_image(ROAD_SHP, n, NULL);
+        }
+        changed = true;
+    }
+    if (!changed) return;
+    memset(bug_px, 0, sizeof bug_px);
+    for (int i = 0; i < nbugs; i++) {
+        const AmigaImage *im = bugs[i].img;
+        for (int y = 0; im && y < im->h; y++)
+            for (int x = 0; x < im->w; x++) {
+                int sx = bugs[i].x + x, sy = bugs[i].y + y;
+                if (im->px[y * im->w + x] && sx < 320 && sy >= WIN_Y0 && sy < WIN_Y1) bug_px[sy * 320 + sx] = im->px[y * im->w + x];
+            }
+    }
+}
+
 static void ov_draw(u32 *px, int k)
 {
     if (!active || k != OK) return;
@@ -2099,7 +2218,9 @@ static void ov_draw(u32 *px, int k)
                 for (int j = 0; j < k; j++) {
                     u32 *d = px + (size_t)(y * k + j) * OW + (size_t)x * k;
                     const u32 *s = out + (size_t)((y - WIN_Y0) * k + j) * OW + (size_t)x * k;
-                    if (hood && hood[y * 320 + x]) for (int i = 0; i < k; i++) d[i] = hood[y * 320 + x] & 0xFFFFFF;
+                    u32 bug = bug_px[y * 320 + x];
+                    if (bug) for (int i = 0; i < k; i++) d[i] = bug & 0xFFFFFF;
+                    else if (hood && hood[y * 320 + x]) for (int i = 0; i < k; i++) d[i] = hood[y * 320 + x] & 0xFFFFFF;
                     else for (int i = 0; i < k; i++) d[i] = s[i];
                 }
             }
@@ -2176,6 +2297,11 @@ void enh_stage_begin(void)
     crash_clear();
     hood_flat(hood_car(), dash, dash ? AMIGA_DASH_ROW[hood_car()] : WIN_Y1, WIN_Y1);
     memset(fades, 0, sizeof fades);
+    bugs_clear();
+    own_seed ^= (u32)host_time_ns();
+    int len = (int)stage_end - (int)world_pos;            /* the graffiti: not right at the start or the end */
+    bool here = DSW(DS_g_stage) == 1 || DSW(DS_g_stage) == 4;
+    graf_unit = here && len > 600 ? (u16)(world_pos + 200 + own_rand() % (u32)(len - 400)) : 0;
     dirty = true;
 }
 
@@ -2184,6 +2310,8 @@ void enh_stage_end(void)
     active = false;
     amiga_dash_end();
     crash_clear();
+    bugs_clear();
+    graf_unit = 0;
     hood_flat_off();
     cache_clear();
     amimg_clear();
@@ -2194,6 +2322,7 @@ void enh_life_reset(void)
 {
     sm_valid = false;
     crash_clear();
+    bugs_clear();                                         /* a new car */
     memset(fades, 0, sizeof fades);
     track_reset();
 }
@@ -2206,6 +2335,7 @@ void enh_frame(void)
     walk_road();
     prepare_road();
     prepare_background();
+    bugs_step();
     collect_objects();
     sort_objects();
     plan_bands();
