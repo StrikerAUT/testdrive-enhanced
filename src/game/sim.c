@@ -648,6 +648,8 @@ static Label sim_spawn_object(Reg *r)
         DSW(DS_oncoming_list) = r->bx;
         DSW(DS_oncoming_list + 2) = 0;
         DSW(DS_oncoming_list + 6) = r->dx;
+        if (amiga.vehicles)                                /* AMIGA vehicles */
+            DSW(DS_oncoming_list + CAR_ART) = sim_amiga_car_art(false, r->dx / 40);
         DSB(DS_oncoming_count)++;
         return L_UNIT_NEXT;
     }
@@ -674,6 +676,8 @@ static Label sim_spawn_object(Reg *r)
         DSW(DS_samedir_list) = r->bx;
         DSW(DS_samedir_list + 2) = 0;
         DSW(DS_samedir_list + 6) = r->dx;
+        if (amiga.vehicles)                                /* AMIGA vehicles */
+            DSW(DS_samedir_list + CAR_ART) = sim_amiga_car_art(true, r->dx / 40);
         DSB(DS_samedir_count)++;
         DSB(DS_cop_block_idx)++;
         return L_UNIT_NEXT;
@@ -1033,6 +1037,7 @@ static Label sim_object_cleanup(Reg *r)
                 DSW(DS_cop_sub) = 0;
                 DSB(DS_cop_timer) = 0;
                 DSW(DS_cop_light_timer) = 0xA;
+                sim_amiga_cop_begin();                     /* AMIGA vehicles */
             }
         } else if (!((s16)r->dx > 8)) {
             r->si = DSW(DS_speed_limit_idx);

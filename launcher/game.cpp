@@ -21,6 +21,8 @@ const AmigaFeature AMIGA_FEATURES[] = {
      "The road's shape as the Amiga draws it: gentler bends and crests, turning up to 90 degrees.", true},
     {"sky", "AmigaSky", "Amiga s&ky", "The Amiga's blue sky with drifting clouds instead of the mountains.", true},
     {"cliffs", "AmigaCliffs", "Amiga &cliffs", "The Amiga's brown rock face.", true},
+    {"vehicles", "AmigaVehicles", "Amiga &vehicles",
+     "The Amiga's truck, sports car, van, sedan and police car on the road and in the mirror, in turn with the EGA ones.", true},
     {"traffic", "AmigaTraffic", "Amiga &traffic speed",
      "The traffic drives as on the Amiga: at the speed limit, the RX-7 a quarter faster, its own speeds before "
      "the first sign, and slower in the outer lane of a wide road.", false},

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Amiga vehicles (`--amiga vehicles`, on the launcher's Graphics page, for the PC version too): the Amiga's truck, sports car, van and
+  sedan drive in the traffic both ways, in turn with the EGA ones, always from the most detailed picture. In the
+  mirror a car keeps the look it had on the road. The Amiga's sports car, empty in the original, has a driver, and comes
+  in yellow as well as red. The Amiga's police car takes turns with the EGA one from chase to chase.
 - Amiga ending: with the Amiga menu or dashboards on, the dealership and the note after the last stage are the
   Amiga's, seen from the Amiga cockpit of the car driven, instead of the EGA pictures. Without the files on the
   Amiga disk the DOS ending is shown as before.

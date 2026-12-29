@@ -8,6 +8,7 @@
 
 #include "sim_amiga.h"
 #include "../amiga_opts.h"
+#include "../host.h"
 
 /* The limits the speed signs show: DOS 25 / 50 / 60, Amiga 30 / 55 / 65 (D:0D86). idx is the DOS
  * speed_limit_idx: 0, 2 or 4. */
@@ -20,7 +21,18 @@ static u16 posted_limit(u16 idx)
 
 static bool sign_seen;                      /* a speed-limit sign was passed on this stage */
 
-void sim_amiga_stage_begin(void) { sign_seen = false; }
+static bool next_art[2];                    /* the next oncoming / same-direction car has the Amiga's picture */
+static u8 next_rx7;                         /* the next RX-7's look */
+
+void sim_amiga_stage_begin(void)
+{
+    sign_seen = false;
+    /* by the clock, not rand8(): the simulation's numbers stay as they are */
+    u32 h = (u32)(host_time_ns() / 100) * 2654435761u;
+    next_art[0] = h >> 31;
+    next_art[1] = h >> 30 & 1;
+    next_rx7 = (u8)((h >> 8 & 0xFFFF) % 3);
+}
 void sim_amiga_sign(void) { sign_seen = true; }
 
 bool sim_amiga_rules(void) { return amiga.traffic || amiga.cops || amiga.signs || amiga.wide_roads; }
@@ -63,7 +75,32 @@ u16 sim_amiga_traffic_speed(u16 dos_speed, u16 type, bool samedir)
     return v;
 }
 
+/* Amiga and EGA cars take turns in each direction (a stage has only a few), starting with either; the RX-7
+ * has a turn of its own through its three looks. */
+u16 sim_amiga_car_art(bool samedir, u16 type)
+{
+    if (!amiga.vehicles) return CAR_EGA;
+    if (type % 5 == 1) {
+        next_rx7 = (u8)((next_rx7 + 1) % 3);
+        return next_rx7;
+    }
+    next_art[samedir] = !next_art[samedir];
+    return next_art[samedir] ? CAR_EGA : CAR_AMIGA;
+}
+
 /* ---- police */
+
+/* The two police cars take turns from chase to chase, over the stages too (chases are few), starting with either. */
+static u16 cop_art;
+void sim_amiga_cop_begin(void)
+{
+    static u8 turn;                                        /* 0: none yet */
+    if (!amiga.vehicles) { cop_art = CAR_EGA; return; }
+    if (turn == 0) turn = (u8)(1 + ((u32)(host_time_ns() / 100) * 2654435761u >> 31));
+    else turn = (u8)(3 - turn);
+    cop_art = turn == 1 ? CAR_AMIGA : CAR_EGA;
+}
+u16 sim_amiga_cop_art(void) { return cop_art; }
 
 /* The speed (speed word, mph << 8) from which a radar trap arms. DOS: 35 / 65 / 75 (the limit + 10 / 15 / 15).
  * Amiga cops: more than 15 mph over the limit (radar_zone 0x1EC1A). */

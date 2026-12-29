@@ -2,6 +2,9 @@
  * Port of TDEGA image 0x28C5..0x349C (port/spec/scene_render.md §4.6–4.7).
  * Spans write plane bytes of the current target (the road buffer) in mem[] like the asm. */
 #include "scene.h"
+#include "sim_amiga.h"
+#include "../amiga_opts.h"
+#include "../enhanced/enhanced.h"
 
 /* ------------------------------------------------------------------------------------------------
  * Explicit replacement of the CPU stack used by 0x28C5 / 0x2F7A to defer object draws.
@@ -459,6 +462,9 @@ void draw_road_mirror(void)
 {
     static FrameStack st;
     st.n = 0;
+    struct { int n; u16 e, art; } am[11];                 /* AMIGA vehicles: the stack depth, entry and look */
+    int nam = 0;
+    if (amiga.vehicles) enh_mirror_begin();
 
     fill_road_scanlines(true);
     u16 bp = 2;
@@ -541,9 +547,15 @@ void draw_road_mirror(void)
                         if ((s16)cx < 5) { d = (u16)(d + DSW((u16)(DS_row_l_mirror + bp))); e = (u16)(e + 0xC8); }
                         else             { d = (u16)(d + DSW((u16)(DS_row_r_mirror + bp))); e = (u16)(e - 0xC8); }
                         d = (u16)((s16)d >> 1);
-                        if (d < DSW(DS_xclip_px))
+                        if (d < DSW(DS_xclip_px)) {
                             fs_push_frame(&st, d, ax, (u16)(e + 0x1173), (u16)(e + 0x1177),
                                           DSW(DS_xclip_bytes), DSW(DS_crest_sy));
+                            if (amiga.vehicles && DSW((u16)(si + CAR_ART)) != CAR_EGA) {   /* AMIGA vehicles */
+                                am[nam].n = st.n;
+                                am[nam].art = DSW((u16)(si + CAR_ART));
+                                am[nam++].e = e;
+                            }
+                        }
                     }
                 }
                 si = (u16)(si + 8);
@@ -569,9 +581,15 @@ void draw_road_mirror(void)
                     u16 x = b;
                     u16 e = (u16)(scale_entry(cop_row(bp), DS_traffic_scale_mirror) + 0x1303);
                     u16 y = (u16)(DSW((u16)(DS_row_sy_mirror + bp)) + 0x1B);
-                    if (!(DSB(DS_g_stageTime) & 8))
+                    bool flash = !(DSB(DS_g_stageTime) & 8), am_cop = amiga.vehicles && enh_cop_amiga();
+                    if (flash && !am_cop)
                         fs_push_frame(&st, x, y, (u16)(e + 0x50), (u16)(e + 0x54), DSW(DS_xclip_bytes), DSW(DS_crest_sy));
                     fs_push_frame(&st, x, y, e, (u16)(e + 4), DSW(DS_xclip_bytes), DSW(DS_crest_sy));
+                    if (am_cop) {                         /* AMIGA vehicles */
+                        am[nam].n = st.n;
+                        am[nam].art = CAR_AMIGA;
+                        am[nam++].e = (u16)((MIRROR_COP + flash) * 40 + (e - 0x1303));
+                    }
                 }
             }
         }
@@ -593,11 +611,21 @@ void draw_road_mirror(void)
 
     /* pop loop (0x32E4) */
     for (;;) {
+        int n = st.n;
         u16 ax = fs_pop(&st);
         if (ax == 0xFFFF) return;
         u16 bx = fs_pop(&st);
         CSW(GFX_CUR_CLIP_X1) = bx;
         CSW(GFX_CUR_CLIP_Y1) = (u16)(ax + 0x1B);
+        if (amiga.vehicles) {                             /* AMIGA vehicles: on the layer over the mirror */
+            const u16 *w = &st.w[st.n - 8];               /* y, x, or seg, off, y, x, and seg, off */
+            s16 x = (s16)w[1], y = (s16)w[0];
+            if (nam > 0 && am[nam - 1].n == n) {          /* popped in the reverse order */
+                u16 e = am[--nam].e, art = am[nam].art;
+                if (enh_mirror_car(e / 40, art, e % 40 / 8, x, y, bx, (u16)(ax + 0x1B))) { st.n -= 8; continue; }
+            }
+            enh_mirror_sprite(far_make(w[6], w[7]), far_make(w[2], w[3]), x, y, bx, (u16)(ax + 0x1B));
+        }
         fs_blit(&st, blit_and_clip_hot);
         fs_blit(&st, blit_or_clip_hot);
     }

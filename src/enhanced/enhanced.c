@@ -23,6 +23,7 @@
 #include "enhanced.h"
 #include "../amiga/ahost.h"
 #include "enh_amiga_dash.h"
+#include "rx7_driver.h"
 #include "../amiga_opts.h"
 #include "../amiga/abridge.h"
 #include "../host.h"
@@ -719,8 +720,112 @@ static u32 cliff_colour;
 
 /* AMIGA: the art of Pics/Road.Shp in the road palette (drive_scene.md §4.11), fetched at stage start. */
 #define ROAD_SHP "Pics/Road.Shp"
-static const AmigaImage *am_clf0, *am_cloud[4], *am_pol[5], *am_pst[4], *am_sign[16][5];
+static const AmigaImage *am_clf0, *am_cloud[4], *am_pol[5], *am_pst[4], *am_sign[16][5], *am_car[18];
 static u32 am_cliff_rgb;
+/* Pixels of am_car per pixel of the DOS game's largest picture. 10, 11: the yellow RX-7's front and back; from
+ * CAR_COP the police car's back (+ 1: lights flashing, + 2: braking), from CAR_COP_FRONT its front (+ 1: flashing). */
+static double am_car_detail[18];
+#define CAR_COP       12
+#define CAR_COP_FRONT 16
+
+/* The yellow RX-7 is the Amiga's own picture (its front and back) in other colours; the back's lamps stay red. */
+static u32 rx7_yellow(u32 c, int x, int y, bool back)
+{
+    static const u32 MAP[5][2] = { { 0xFFFF6666, 0xFFFFE851 }, { 0xFFEE0000, 0xFFF8CA06 }, { 0xFFDD3322, 0xFFF8C807 },
+                                   { 0xFF882211, 0xFFC69102 }, { 0xFFBB3322, 0xFFDEAC05 } };
+    if (back && (y == 15 || (y >= 20 && y <= 22 && x >= 7 && x <= 78))) return c;
+    if (back && c == 0xFFBB3322) return 0xFFF4C302;
+    for (int i = 0; i < 5; i++)
+        if (c == MAP[i][0]) return MAP[i][1];
+    return c;
+}
+
+/* The Amiga's RX-7 with a driver at the wheel (rx7_driver.h) in place of the empty seat, at RX7_DETAIL times the
+ * resolution, or its back as it is, in red or yellow. Made once and kept; NULL if there is no memory. */
+static const AmigaImage *rx7_make(const AmigaImage *rx7, bool back, bool yellow)
+{
+    enum { SEAT_X0 = 48, SEAT_X1 = 63, SEAT_Y0 = 7, SEAT_Y1 = 13, MIRROR_X = 39, MIRROR_Y = 4,
+           DRIVER_X = 50 * RX7_DETAIL, DRIVER_Y = 4 * RX7_DETAIL - 1 };
+    static AmigaImage made[2][2];
+    AmigaImage *im = &made[back][yellow];
+    if (im->px) return im;
+    if (!rx7 || rx7->w < DRIVER_X / RX7_DETAIL + (RX7_DRIVER_W + RX7_DETAIL - 1) / RX7_DETAIL || rx7->h < SEAT_Y1) return NULL;
+    int D = back ? 1 : RX7_DETAIL, w = rx7->w * D;
+    u32 *px = malloc((size_t)w * rx7->h * D * sizeof *px);
+    if (!px) return NULL;
+    for (int y = 0; y < rx7->h * D; y++)
+        for (int x = 0; x < w; x++) {
+            int sx = x / D, sy = y / D;
+            u32 c = rx7->px[sy * rx7->w + sx];
+            if (yellow) c = rx7_yellow(c, sx, sy, back);
+            if (!back && sx >= SEAT_X0 && sx < SEAT_X1 && sy >= SEAT_Y0 && sy < SEAT_Y1) c = 0;
+            px[y * w + x] = c;
+        }
+    if (!back) {
+        if (yellow)
+            for (int y = 0; y < RX7_MIRROR_H; y++)
+                memcpy(&px[(MIRROR_Y * D + y) * w + MIRROR_X * D], RX7_MIRROR[y], sizeof RX7_MIRROR[y]);
+        const u32 (*driver)[RX7_DRIVER_W] = yellow ? RX7_DRIVER_2 : RX7_DRIVER;
+        for (int y = 0; y < RX7_DRIVER_H; y++)
+            for (int x = 0; x < RX7_DRIVER_W; x++)
+                if (driver[y][x]) px[(DRIVER_Y + y) * w + DRIVER_X + x] = driver[y][x];
+    }
+    *im = (AmigaImage){ .w = w, .h = rx7->h * D, .hx = rx7->hx * D, .hy = rx7->hy * D, .px = px };
+    return im;
+}
+
+/* An Amiga picture with another one XORed over it at its hot spot (the lights of the police car). NULL: none. */
+static const AmigaImage *xor_make(AmigaImage *im, const AmigaImage *base, const AmigaImage *over, const AmigaImage *over2)
+{
+    if (im->px) return im;
+    if (!base || !over) return NULL;
+    size_t n = (size_t)base->w * base->h;
+    u8 *idx = malloc(n);
+    u32 *px = malloc(n * sizeof *px);
+    if (!idx || !px) { free(idx); free(px); return NULL; }
+    memcpy(idx, base->idx, n);
+    for (int k = 0; k < 2; k++, over = over2) {
+        if (!over) break;
+        for (int y = 0; y < over->h; y++)
+            for (int x = 0; x < over->w; x++) {
+                int bx = x - over->hx + base->hx, by = y - over->hy + base->hy;
+                if (bx >= 0 && bx < base->w && by >= 0 && by < base->h) idx[by * base->w + bx] ^= over->idx[y * over->w + x];
+            }
+    }
+    for (size_t i = 0; i < n; i++) px[i] = idx[i] ? 0xFF000000u | amiga_rgb(AMIGA_ROAD_PALETTE[idx[i]]) : 0;
+    *im = *base;
+    im->idx = idx;
+    im->px = px;
+    return im;
+}
+
+/* The largest police pictures: the back (road) and the front (mirror), scaled to the width of the DOS game's. */
+static void amiga_cop_load(void)
+{
+    static AmigaImage made[6];
+    const AmigaImage *back = amiga_image(ROAD_SHP, "cpr4", NULL), *front = amiga_image(ROAD_SHP, "cop2", NULL);
+    const AmigaImage *flash = amiga_image(ROAD_SHP, "clr4", NULL), *brake = amiga_image(ROAD_SHP, "cpb4", NULL);
+    const AmigaImage *pic[6] = { back, xor_make(&made[1], back, flash, NULL), xor_make(&made[2], back, brake, NULL),
+                                 xor_make(&made[3], back, flash, brake), front,
+                                 xor_make(&made[5], front, amiga_image(ROAD_SHP, "cpl2", NULL), NULL) };
+    for (int i = 0; i < 6; i++)
+        if (!pic[i]) return;                               /* all or none */
+    for (int i = 0; i < 6; i++) {
+        am_car[CAR_COP + i] = pic[i];
+        am_car_detail[CAR_COP + i] = i < 4 ? 116.0 / 92.0 : 48.0 / 92.0;
+    }
+}
+
+bool enh_cop_amiga(void) { return am_car[CAR_COP] && sim_amiga_cop_art() == CAR_AMIGA; }
+
+/* The picture (index into am_car) of a car of a type with a CAR_ART look; -1: the EGA one. */
+static int car_picture(int type, int art)
+{
+    if (type == MIRROR_COP || type == MIRROR_COP + 1) return am_car[CAR_COP] ? CAR_COP_FRONT + type - MIRROR_COP : -1;
+    if (art == CAR_EGA || type > 9) return -1;
+    if (art == CAR_YELLOW && type % 5 == 1 && am_car[10 + type / 5]) return 10 + type / 5;
+    return am_car[type] ? type : -1;
+}
 
 static void amiga_art_load(void)
 {
@@ -729,6 +834,7 @@ static void amiga_art_load(void)
     memset(am_pol, 0, sizeof am_pol);
     memset(am_pst, 0, sizeof am_pst);
     memset(am_sign, 0, sizeof am_sign);
+    memset(am_car, 0, sizeof am_car);
     if (!amiga_ready()) return;
     char n[5];
     if (amiga.cliffs) {
@@ -747,6 +853,21 @@ static void amiga_art_load(void)
     if (amiga.sky) {
         static const char *const CLOUDS[4] = { "cldA", "cldB", "cld0", "cld1" };
         for (int i = 0; i < 4; i++) am_cloud[i] = amiga_image(ROAD_SHP, CLOUDS[i], NULL);
+    }
+    if (amiga.vehicles) {                                  /* the largest fronts and backs, by the DOS game's type */
+        static const char *const CARS[10] = { "rig4", "rx74", "vnf4", "sed4", "sed4",
+                                              "trk4", "x7r4", "vnr4", "sdr4", "sdr4" };
+        for (int i = 0; i < 10; i++) {
+            am_car[i] = amiga_image(ROAD_SHP, CARS[i], NULL);
+            am_car_detail[i] = 1;
+        }
+        am_car[10] = rx7_make(am_car[1], false, true);
+        am_car[11] = rx7_make(am_car[6], true, true);
+        am_car_detail[10] = RX7_DETAIL;
+        am_car_detail[11] = 1;
+        const AmigaImage *red = rx7_make(am_car[1], false, false);
+        if (red) { am_car[1] = red; am_car_detail[1] = RX7_DETAIL; }
+        amiga_cop_load();
     }
     if (amiga.signs) {
         static const char *const SIGNS[16] = { NULL, NULL, "rtn", "ltn", "twt", "sp3", "sp5", "sp6",
@@ -1160,14 +1281,15 @@ static Item *add_item(u16 handle_addr, int op, int prio, int sub, bool raw, doub
 
 /* AMIGA: an Amiga image at (x, y) (its hot spot), k times its size, at depth z, nothing of it below y = clip
  * (each Amiga object is clipped at its own base line) */
-static void add_image(const AmigaImage *img, int prio, int sub, double x, double y, double k, double z, double clip)
+static Item *add_image(const AmigaImage *img, int prio, int sub, double x, double y, double k, double z, double clip)
 {
-    if (nitems == MAX_ITEMS) return;
+    if (nitems == MAX_ITEMS) return NULL;
     const AmImg *a = amimg_get(img);                         /* built here, not on the worker threads */
-    if (!a) return;
+    if (!a) return NULL;
     Item *it = &items[nitems];
     *it = (Item){ NULL, a, OP_OR, prio, sub, nitems, false, x, y, k, z, 1.0f, -1, clip, { { 0 } }, { 0 } };
     nitems++;
+    return it;
 }
 
 static void draw_image(const Item *it, int b0, int b1)
@@ -1209,7 +1331,7 @@ static void draw_image(const Item *it, int b0, int b1)
                                 : (u32)((v >> 16 & 255) * 255 / al) << 16 | (u32)((v >> 8 & 255) * 255 / al) << 8
                                   | (u32)((v & 255) * 255 / al);
             rgb = blend(rgb, hazec, hz);
-            col[p] = al == 255 ? rgb : blend(col[p], rgb, al / 255.0f);
+            col[p] = al == 255 && it->alpha >= 1.0f ? rgb : blend(col[p], rgb, al / 255.0f * it->alpha);
             mat[p] = 7;
         }
     }
@@ -1433,6 +1555,15 @@ static void collect_objects(void)
         double k = traffic_k(Z, ts);
         float alpha = fade_alpha(j, pos, t, now);
         double x = screen_x(Xl, Z), y = screen_y(Y, Z);
+        /* AMIGA vehicles: the Amiga's largest pictures are the size of the DOS ones, their hot spot a row higher */
+        u16 type = (u16)(DSW((u16)(si + 6)) / 40);
+        int pic = amiga.vehicles ? car_picture(type, DSW((u16)(si + CAR_ART))) : -1;
+        if (pic >= 0) {
+            double ka = traffic_k(Z, TRAFFIC_TOP);
+            Item *it = add_image(am_car[pic], 1, 3, x, y - ka, ka / am_car_detail[pic], Z, y);
+            if (it) it->alpha = alpha;
+            continue;
+        }
         add_item((u16)(0x1177 + e), OP_AND, 1, 3, false, x, y, k, Z, alpha);
         add_item((u16)(0x1173 + e), OP_OR, 1, 3, false, x, y, k, Z, alpha);
     }
@@ -1451,6 +1582,13 @@ static void collect_objects(void)
             u16 e = (u16)(0x132B + ts);
             double k = traffic_k(Z, ts);
             double x = screen_x(Xc, Z), y = screen_y(Y, Z);
+            if (amiga.vehicles && enh_cop_amiga()) {       /* AMIGA vehicles */
+                double ka = traffic_k(Z, TRAFFIC_TOP);
+                bool flash = !(DSB(DS_g_stageTime) & 8), waits = DSB(DS_cop_timer) != 0;
+                bool brake = (cs == 5 && !waits) || (cs == 6 && waits);      /* slowing down, or stopped */
+                int pic = CAR_COP + flash + 2 * brake;
+                add_image(am_car[pic], 1, 0, x, y - ka, ka / am_car_detail[pic], Z, y);
+            } else {
             add_item((u16)(e + 4), OP_AND, 1, 0, false, x, y, k, Z, 1.0f);
             add_item(e, OP_OR, 1, 0, false, x, y, k, Z, 1.0f);
             if (!(DSB(DS_g_stageTime) & 8)) {
@@ -1460,6 +1598,7 @@ static void collect_objects(void)
             if (ts == TRAFFIC_TOP) {           /* the original adds it to the largest scale (always, with max) */
                 add_item(0x137F, OP_AND, 1, 2, false, x, y, k, Z, 1.0f);
                 add_item(0x137B, OP_OR, 1, 2, false, x, y, k, Z, 1.0f);
+            }
             }
         }
     }
@@ -1478,6 +1617,84 @@ static void collect_objects(void)
                      screen_x(Xh, Z), screen_y(Y, Z), small_k(W, idx), Z, 1.0f);
         }
     }
+}
+
+/* AMIGA vehicles in the mirror: a layer over the mirror's glass at output resolution, premultiplied ARGB. The
+ * original draws the mirror into the EGA picture; an Amiga car goes here instead, and what the original draws
+ * over it later cuts it out again. */
+#define MIR_X0 240
+#define MIR_X1 320
+#define MIR_Y0 0x1B
+#define MIR_Y1 0x2C
+#define MIR_W  (MIR_X1 - MIR_X0)
+#define MIR_H  (MIR_Y1 - MIR_Y0)
+#define MIR_K  8                               /* the largest output scale */
+static u32 mir[MIR_W * MIR_K * MIR_H * MIR_K];
+static int mir_k;                              /* the scale it is drawn at */
+static bool mir_used;                          /* a car is on it */
+static u8 mir_frame[MIR_W * MIR_H];            /* the mirror's frame, drawn over it */
+
+void enh_mirror_begin(void)
+{
+    if (mir_used || mir_k != OK) memset(mir, 0, sizeof mir);
+    mir_used = false;
+    mir_k = OK;
+}
+
+bool enh_mirror_car(int type, int art, int size, s16 x, s16 y, u16 clip_x, u16 clip_y)
+{
+    if (mir_k < 1 || mir_k > MIR_K || size > 4) return false;
+    int pic = car_picture(type, art);
+    const AmImg *a = pic >= 0 ? amimg_get(am_car[pic]) : NULL;
+    if (!a) return false;
+    const AmigaImage *img = a->img;
+    double s = TRAFFIC_W[size] / TRAFFIC_W[TRAFFIC_TOP / 8] * mir_k / am_car_detail[pic];   /* output pixels per pixel of the image */
+    double x0 = (x - MIR_X0) * mir_k - img->hx * s, y0 = (y - MIR_Y0) * mir_k - (img->hy + am_car_detail[pic]) * s;
+    int c1 = (clip_x * 8 < MIR_X1 ? clip_x * 8 - MIR_X0 : MIR_W) * mir_k;
+    int r1 = (clip_y < MIR_Y1 ? clip_y - MIR_Y0 : MIR_H) * mir_k;
+    int L = 0;
+    while (L < a->nmip && 1.0 / s >= 1.5 * (1 << L)) L++;
+    int mw = a->mip_w[L], mh = a->mip_h[L];
+    for (int r = y0 > 0 ? (int)y0 : 0; r < r1 && r < y0 + img->h * s; r++) {
+        int sy = (int)floor((r + 0.5 - y0) / s);
+        if (sy < 0 || sy >= img->h) continue;
+        const u32 *row = a->mip[L] + (size_t)((sy >> L) < mh ? sy >> L : mh - 1) * mw;
+        for (int c = x0 > 0 ? (int)x0 : 0; c < c1 && c < x0 + img->w * s; c++) {
+            int sx = (int)floor((c + 0.5 - x0) / s);
+            if (sx < 0 || sx >= img->w) continue;
+            u32 v = row[(sx >> L) < mw ? sx >> L : mw - 1], keep = 255 - (v >> 24);
+            u32 *d = &mir[r * MIR_W * mir_k + c], o = 0;
+            for (int sh = 0; sh < 32; sh += 8) o |= ((v >> sh & 255) + (*d >> sh & 255) * keep / 255) << sh;
+            *d = o;
+        }
+    }
+    mir_used = true;
+    return true;
+}
+
+static void mirror_cut(FarPtr p, int op, s16 x, s16 y, u16 clip_x, u16 clip_y)
+{
+    const Spr *s = spr_get(p);
+    if (!s) return;
+    Lut lut[16];
+    make_lut(s, op, lut);
+    for (int j = 0; j < s->h; j++) {
+        int yy = y - s->hy + j;
+        if (yy < MIR_Y0 || yy >= MIR_Y1 || yy >= clip_y) continue;
+        for (int i = 0; i < s->w; i++) {
+            int xx = x - s->hx + i;
+            if (xx < MIR_X0 || xx >= MIR_X1 || xx >= clip_x * 8 || !lut[s->bits[j * s->w + i]].touch) continue;
+            for (int r = 0; r < mir_k; r++)
+                memset(&mir[((yy - MIR_Y0) * mir_k + r) * MIR_W * mir_k + (xx - MIR_X0) * mir_k], 0, (size_t)mir_k * sizeof *mir);
+        }
+    }
+}
+
+void enh_mirror_sprite(FarPtr and_mask, FarPtr or_image, s16 x, s16 y, u16 clip_x, u16 clip_y)
+{
+    if (!mir_used) return;
+    mirror_cut(and_mask, OP_AND, x, y, clip_x, clip_y);
+    mirror_cut(or_image, OP_OR, x, y, clip_x, clip_y);
 }
 
 static void sort_objects(void) { qsort(items, (size_t)nitems, sizeof items[0], item_cmp); }
@@ -1677,6 +1894,17 @@ static void update_cover(void)
     cover_rect(240, 0x1B, 80, 0x2C - 0x1B);                       /* mirror */
     const Spr *m = spr_get(far_rd(DGROUP, DS_spr_mirr));
     if (m) cover_mask(far_rd(DGROUP, DS_spr_mirr), m->ox, m->oy, OP_AND);
+    if (amiga.vehicles && m) {
+        Lut lut[16];
+        make_lut(m, OP_AND, lut);
+        memset(mir_frame, 0, sizeof mir_frame);
+        for (int y = MIR_Y0; y < MIR_Y1; y++)
+            for (int x = MIR_X0; x < MIR_X1; x++) {
+                int i = x - m->ox, j = y - m->oy;
+                if (i >= 0 && i < m->w && j >= 0 && j < m->h && lut[m->bits[j * m->w + i]].touch)
+                    mir_frame[(y - MIR_Y0) * MIR_W + x - MIR_X0] = 1;
+            }
+    }
     if (DSB(DS_cop_state) == 6 && DSB(DS_cop_timer) == 0) {
         const Spr *t = spr_get(far_rd(DGROUP, DS_spr_tick));
         if (t) cover_rect(t->ox, t->oy, t->w, t->h);
@@ -1778,6 +2006,30 @@ static bool ov_dirty(void)
     return d;
 }
 
+/* The Amiga cars in the mirror, except under its frame and where the EGA picture changed after the frame. */
+static void draw_mirror_cars(u32 *px, int k)
+{
+    if (!mir_used || mir_k != k) return;
+    for (int y = MIR_Y0; y < MIR_Y1; y++)
+        for (int x = MIR_X0; x < MIR_X1; x++) {
+            if (mir_frame[(y - MIR_Y0) * MIR_W + x - MIR_X0]) continue;
+            int b = y * 40 + (x >> 3);
+            u8 changed = 0;
+            for (int p = 0; p < 4; p++) changed |= gfx_ega_plane(p)[b] ^ vram_snap[p][b];
+            if (changed & (0x80 >> (x & 7))) continue;
+            for (int j = 0; j < k; j++) {
+                const u32 *s = &mir[((y - MIR_Y0) * k + j) * MIR_W * k + (x - MIR_X0) * k];
+                u32 *d = px + (size_t)(y * k + j) * OW + (size_t)x * k;
+                for (int i = 0; i < k; i++) {
+                    u32 keep = 255 - (s[i] >> 24), o = 0;
+                    if (keep == 255) continue;
+                    for (int sh = 0; sh < 24; sh += 8) o |= ((s[i] >> sh & 255) + (d[i] >> sh & 255) * keep / 255) << sh;
+                    d[i] = o;
+                }
+            }
+        }
+}
+
 static void ov_draw(u32 *px, int k)
 {
     if (!active || k != OK) return;
@@ -1803,6 +2055,7 @@ static void ov_draw(u32 *px, int k)
             }
         }
     }
+    draw_mirror_cars(px, k);
     const u32 *dash = amiga_dash_layer();              /* AMIGA dashboards: the cockpit over everything */
     if (dash)
         for (int y = 0; y < 200; y++)
@@ -1834,6 +2087,8 @@ void enh_stage_begin(void)
     cache_clear();
     amimg_clear();
     amiga_art_load();
+    mir_used = false;
+    mir_k = 0;                                            /* empty the layer at the first mirror */
     bool dash = amiga.dashboards && amiga_dash_begin();   /* AMIGA dashboards: the Amiga's road window */
     win_y0 = dash ? 0 : DOS_Y0;
     win_y1 = dash ? 117 : DOS_Y1;

@@ -213,6 +213,7 @@ LauncherFrame::LauncherFrame()
         wxMax(MIN_SCALE, wxMin(MAX_SCALE, settings::GetInt(SECTION, "Scale", DEFAULT_SCALE))) - MIN_SCALE);
     fullscreen_->SetValue(settings::GetInt(SECTION, "Fullscreen", 0) != 0);
     biosKeys_->SetValue(settings::GetInt(SECTION, "BiosKeys", 0) != 0);
+    pcVehicles_->SetValue(settings::GetInt(SECTION, "PcVehicles", 0) != 0);
     for (int i = 0; i < AMIGA_FEATURE_COUNT; ++i)
         features_[i]->SetValue(settings::GetInt(SECTION, AMIGA_FEATURES[i].setting, 1) != 0);
     UpdateAllBox();
@@ -415,6 +416,14 @@ wxWindow* LauncherFrame::CreateGraphicsPage(wxWindow* parent) {
     grid->Add(rateRow, 0, wxALIGN_CENTER_VERTICAL);
     box->Add(grid, 0, wxALL, gap);
 
+    // Off by default: the PC version is the DOS game alone. Greyed out unless the version is PC.
+    auto* pcBox = new wxStaticBoxSizer(wxVERTICAL, page, "PC version");
+    pcBox_ = pcBox->GetStaticBox();
+    pcVehicles_ = new wxCheckBox(pcBox_, wxID_ANY, "&Mix Amiga vehicles into the traffic");
+    pcVehicles_->SetToolTip("The Amiga's truck, sports car, van, sedan and police car on the road and in the mirror, "
+                            "in turn with the EGA ones; the rest stays the PC version. Needs the Amiga disk.");
+    pcBox->Add(pcVehicles_, 0, wxALL, gap);
+
     // The Amiga features that only change the picture; greyed out unless the version is Amiga.
     auto* amigaBox = new wxStaticBoxSizer(wxVERTICAL, page, "Amiga version");
     amigaLookBox_ = amigaBox->GetStaticBox();
@@ -426,6 +435,7 @@ wxWindow* LauncherFrame::CreateGraphicsPage(wxWindow* parent) {
         ShowLook(Look());
         scale_->SetSelection(DEFAULT_SCALE - MIN_SCALE);
         fullscreen_->SetValue(false);
+        pcVehicles_->SetValue(false);
         for (int i = 0; i < AMIGA_FEATURE_COUNT; ++i)
             if (AMIGA_FEATURES[i].look) features_[i]->SetValue(true);
         UpdateAllBox();
@@ -435,6 +445,7 @@ wxWindow* LauncherFrame::CreateGraphicsPage(wxWindow* parent) {
     AddHeading(page, all, "Graphics", "The game's window and how it draws the road view.");
     all->Add(windowBox, 0, wxEXPAND | wxLEFT | wxRIGHT | wxTOP, margin);
     all->Add(box, 0, wxEXPAND | wxLEFT | wxRIGHT | wxTOP, margin);
+    all->Add(pcBox, 0, wxEXPAND | wxLEFT | wxRIGHT | wxTOP, margin);
     all->Add(amigaBox, 0, wxEXPAND | wxLEFT | wxRIGHT | wxTOP, margin);
     all->Add(CreatePageButtons(page, defaults, "settings"), 0, wxEXPAND | wxALL, margin);
     page->SetSizer(all);
@@ -566,13 +577,16 @@ WXLRESULT LauncherFrame::MSWWindowProc(WXUINT msg, WXWPARAM wParam, WXLPARAM lPa
 
 bool LauncherFrame::AmigaChosen() const { return amigaVersion_->GetValue(); }
 
+bool LauncherFrame::NeedsAmigaDisk() const { return AmigaChosen() || pcVehicles_->GetValue(); }
+
 void LauncherFrame::ShowVersion() {
-    const bool amiga = AmigaChosen();
-    diskLabel_->Show(amiga);
-    disk_->Show(amiga);
-    diskBrowse_->Show(amiga);
+    const bool amiga = AmigaChosen(), needsDisk = NeedsAmigaDisk();
+    diskLabel_->Show(needsDisk);
+    disk_->Show(needsDisk);
+    diskBrowse_->Show(needsDisk);
     // The Amiga features are only for the Amiga version; every item is off while a page is open.
     if (book_->GetSelection() == PAGE_MAIN) GetMenuBar()->Enable(ID_AMIGA_FEATURES, amiga);
+    pcBox_->Enable(!amiga);
     amigaLookBox_->Enable(amiga);
     UpdateState();
     if (!loading_ && book_->GetSelection() == PAGE_MAIN) FitPage();
@@ -591,26 +605,26 @@ void LauncherFrame::UpdateAllBox() {
 
 void LauncherFrame::UpdateState() {
     const wxString dir = folder_->GetValue(), program = program_->GetValue();
-    const bool amiga = AmigaChosen();
+    const bool amiga = AmigaChosen(), needsDisk = NeedsAmigaDisk();
     const wxString missing = MissingGameFile(dir);
-    const wxString disk = amiga ? FindAmigaDisk(disk_->GetValue()) : wxString();
+    const wxString disk = needsDisk ? FindAmigaDisk(disk_->GetValue()) : wxString();
     const bool haveProgram = wxFileName::FileExists(program);
     bool anyFeature = false;
     for (wxCheckBox* f : features_) anyFeature |= f->GetValue();
     wxString note;
     if (!missing.empty())
         note = wxString::Format("The game folder needs the DOS game's files: %s is missing.", missing);
-    else if (amiga && disk.empty())
+    else if (needsDisk && disk.empty())
         note = "The Amiga disk isn't there: choose the .adf, or a folder with it or with the disk's files.";
     else if (!haveProgram)
         note = wxString::Format("%s isn't there.", wxFileName(program).GetFullName());
     else if (amiga && !anyFeature)
         note = "No Amiga feature is checked: the game plays as the PC version.";
-    else if (amiga)
+    else if (needsDisk)
         note = wxString::Format("Found TDEGA.EXE and %s.", disk);
     else
         note = "Found TDEGA.EXE.";
-    const bool ok = missing.empty() && haveProgram && (!amiga || !disk.empty());
+    const bool ok = missing.empty() && haveProgram && (!needsDisk || !disk.empty());
     statusIcon_->Show(!ok);
     SetStatus(statusNote_, statusIcon_, note);
     play_->Enable(ok);
@@ -654,8 +668,10 @@ void LauncherFrame::Play() {
             if (!options.amiga.empty()) options.amiga += ",";
             options.amiga += AMIGA_FEATURES[i].name;
         }
-        options.amigaDisk = wxFileName(disk_->GetValue()).GetFullPath();
+    } else if (pcVehicles_->GetValue()) {
+        options.amiga = "vehicles";
     }
+    if (!options.amiga.empty()) options.amigaDisk = wxFileName(disk_->GetValue()).GetFullPath();
     wxString error;
     if (!LaunchGame(options, error)) wxMessageBox(error, APP_TITLE, wxOK | wxICON_ERROR, this);
 }
@@ -668,6 +684,7 @@ void LauncherFrame::Save() {
     settings::SetInt(SECTION, "Scale", scale_->GetSelection() + MIN_SCALE);
     settings::SetInt(SECTION, "Fullscreen", fullscreen_->GetValue() ? 1 : 0);
     settings::SetInt(SECTION, "BiosKeys", biosKeys_->GetValue() ? 1 : 0);
+    settings::SetInt(SECTION, "PcVehicles", pcVehicles_->GetValue() ? 1 : 0);
     for (int i = 0; i < AMIGA_FEATURE_COUNT; ++i)
         settings::SetInt(SECTION, AMIGA_FEATURES[i].setting, features_[i]->GetValue() ? 1 : 0);
     SaveLook(look_);

@@ -39,7 +39,7 @@ static int usage(const char *prog)
     fprintf(stderr,
             "usage: %s [--game-dir DIR] [--scale N] [--fullscreen] [--res-scale N] [--frame-rate FPS]\n"
             "          [--sprite-detail max|auto] [--bios-keys] [--keys NAME=CODE,...]\n"
-            "          [--amiga all|intro,menu,dashboards,music,projection,sky,cliffs,traffic,cops,wide-roads,signs]\n"
+            "          [--amiga all|intro,menu,dashboards,music,projection,sky,cliffs,traffic,vehicles,cops,wide-roads,signs]\n"
             "          [--amiga-disk PATH] [--check]\n", prog);
     return 2;
 }

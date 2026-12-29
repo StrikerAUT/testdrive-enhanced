@@ -10,7 +10,7 @@ The window shows only the game files:
 
 * **Game files**
   * **Folder:** the DOS game's files (default `Game` beside the launcher). Always needed.
-  * **Amiga disk** (only when **Game settings > Version** is Amiga): the `.adf`, a folder holding it, or a folder
+  * **Amiga disk** (only when **Game settings > Version** is Amiga, or PC with the Amiga vehicles): the `.adf`, a folder holding it, or a folder
     with the disk's files (default `Game Amiga`).
   * **Program:** `testdrive-enhanced.exe` (default: beside the launcher).
   * The line below says what was found or what is missing. **Play** stays greyed out until the files are there.
@@ -33,8 +33,10 @@ bindings, with its two columns, is wider (780 DIP). The window's height follows 
     * **Picture:** **Resolution** (`--res-scale`, 320 x 200 to 2560 x 1600, default 1280 x 800), **Sprite detail**
       (`--sprite-detail`: maximum or by distance) and **Frame rate** (`--frame-rate`, default 60, 0 = as fast as
       possible).
+    * **PC version** (greyed out unless the version is PC): **Mix Amiga vehicles into the traffic**
+      (`--amiga vehicles`, off by default; needs the Amiga disk).
     * **Amiga version** (greyed out unless the version is Amiga): the Amiga features that only change the
-      picture, **Amiga dashboards**, **projection**, **sky** and **cliffs** (`--amiga`).
+      picture, **Amiga dashboards**, **projection**, **sky**, **cliffs** and **vehicles** (`--amiga`).
     * **Default** puts everything on the page back.
   * **Amiga features** (`--amiga`; greyed out unless the version is Amiga): **All Amiga features** checks or
     clears all of them (it shows a mixed state when only some are checked), and any mix can be played: **Amiga

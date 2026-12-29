@@ -17,6 +17,7 @@ static const struct { const char *name; size_t off; } NAMES[] = {
     { "sky",        offsetof(AmigaOpts, sky) },
     { "cliffs",     offsetof(AmigaOpts, cliffs) },
     { "traffic",    offsetof(AmigaOpts, traffic) },
+    { "vehicles",   offsetof(AmigaOpts, vehicles) },
     { "cops",       offsetof(AmigaOpts, cops) },
     { "wide-roads", offsetof(AmigaOpts, wide_roads) },
     { "signs",      offsetof(AmigaOpts, signs) },

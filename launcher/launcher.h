@@ -61,7 +61,9 @@ private:
 #endif
 
     bool AmigaChosen() const;
-    // Shows the Amiga disk row and enables Game settings > Amiga features for the Amiga version.
+    // The Amiga version, or the PC version with the Amiga vehicles.
+    bool NeedsAmigaDisk() const;
+    // Shows the Amiga disk row if it is needed and enables Game settings > Amiga features for the Amiga version.
     void ShowVersion();
     // Checks the folders and the program and enables Play to match.
     void UpdateState();
@@ -109,6 +111,8 @@ private:
     // The Graphics page.
     wxChoice* scale_ = nullptr;
     wxCheckBox* fullscreen_ = nullptr;
+    wxWindow* pcBox_ = nullptr;
+    wxCheckBox* pcVehicles_ = nullptr;  // the Amiga vehicles in the PC version
     wxWindow* amigaLookBox_ = nullptr;  // the Amiga features that only change the picture
     wxChoice* resolution_ = nullptr;
     wxChoice* detail_ = nullptr;

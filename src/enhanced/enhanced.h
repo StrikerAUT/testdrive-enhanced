@@ -11,4 +11,12 @@ void enh_life_reset(void);        /* after reset_car_state(): snap smoothed valu
 void enh_frame(void);             /* after present_road_buffer(): render the road window */
 void enh_gear_box(void);          /* draw_gear_box() with its frame-counted close delay kept at 8 Hz */
 void enh_crash_sequence(void);    /* replaces crash_windscreen_sequence() */
+/* AMIGA vehicles in the mirror (draw_road_mirror): begin empties their layer; a car (type 0..9, its CAR_ART
+ * look, one of the five traffic sizes) is drawn on it instead of the EGA sprite, false if it can't be; an EGA sprite drawn after it
+ * takes its place there. (x, y) is the hot spot, clip_x in bytes. */
+void enh_mirror_begin(void);
+#define MIRROR_COP 10                /* the type of the Amiga police car, its lights as they are; + 1: flashing */
+bool enh_cop_amiga(void);            /* the police car of this chase is the Amiga's */
+bool enh_mirror_car(int type, int art, int size, s16 x, s16 y, u16 clip_x, u16 clip_y);
+void enh_mirror_sprite(FarPtr and_mask, FarPtr or_image, s16 x, s16 y, u16 clip_x, u16 clip_y);
 void enh_cover_sprite(FarPtr mask); /* keep the EGA image where this AND mask (own position) is opaque */
