@@ -482,9 +482,22 @@ static Label sim_apply(Reg *r)
 }
 
 /* ---------------------------------------------------------------------------------------------- */
+#define GRASS_SPEED 0x2300                                 /* 35 mph */
+/* ENH: with all wheels beside the road (only on open land) */
+static bool sim_on_grass(void)
+{
+    s16 x = DSS(DS_car_x);
+    return course_translated() && (x > 0x264 || x < -0x236 - sim_amiga_extra_right());
+}
+
 /* 0x3FE8 sim_motion — sub-unit step and grip check */
 static Label sim_motion(Reg *r)
 {
+    if (sim_on_grass() && DSW(DS_speed) > GRASS_SPEED) {   /* ENH: open land beside the road is soft */
+        DSW(DS_speed) = (u16)(DSW(DS_speed) - (DSW(DS_speed) - GRASS_SPEED) / 24 - 0x20);
+        r->ax = DSW(DS_speed);
+        sim_update_rpm(r);
+    }
     r->ax = DSW(DS_road_pos);
     DSW(DS_road_pos_prev) = r->ax;
     r->ax = DSW(DS_speed);
@@ -553,6 +566,20 @@ hold:                                                      /* 0x407C */
     return L_ADVANCE;
 }
 
+/* ENH: Test Drive II's roads have rock, a drop or open land on either side (../course.h). On open land the car goes on
+ * beside the road, but not far away from it. */
+#define GRASS_MOST 640
+static void road_side(void)
+{
+    s16 x = DSS(DS_car_x), right = (s16)(-0x236 - sim_amiga_extra_right());
+    int dir = x > 0x264 ? -1 : x < right ? 1 : 0;
+    u16 pos = DSW(DS_road_pos);
+    if (!dir) return;
+    if (course_tunnel(pos) || course_side(pos, dir) != SIDE_OPEN) DSB(DS_run_state) = 3;
+    else if (x > 0x264 + GRASS_MOST) DSW(DS_car_x) = 0x264 + GRASS_MOST;
+    else if (x < right - GRASS_MOST) DSW(DS_car_x) = (u16)(right - GRASS_MOST);
+}
+
 /* 0x40FE sim_advance_unit — lateral drift, road edge, road read, speed-limit signs, 0x4241 look-ahead */
 static Label sim_advance_unit(Reg *r)
 {
@@ -593,9 +620,12 @@ static Label sim_advance_unit(Reg *r)
         r->ax = (u16)(r->ax << 1);
         r->ax = (u16)(r->ax + DSW(DS_car_x));
         DSW(DS_car_x) = r->ax;
-        if ((s16)r->ax > 0x264 || (s16)r->ax < -0x236 - sim_amiga_extra_right())   /* AMIGA: wide roads */
+        if (!course_translated() &&                        /* ENH: else road_side */
+            ((s16)r->ax > 0x264 || (s16)r->ax < -0x236 - sim_amiga_extra_right()))   /* AMIGA: wide roads */
             DSB(DS_run_state) = 3;                         /* 0x419D off the road */
     }
+
+    if (course_translated()) road_side();                  /* ENH */
 
     /* 0x41E5 */
     r->ax = DSW(DS_yaw_lateral);
@@ -776,7 +806,7 @@ static Label sim_traffic_update(Reg *r)
                 r->ax ^= r->bp;
                 if ((s16)r->ax < 0) check = false;
             }
-            if (check && !((s16)DSW(DS_car_x) < 0x25)) {   /* 0x42C1 head-on collision */
+            if (check && !((s16)DSW(DS_car_x) < 0x25) && !sim_on_grass()) {   /* 0x42C1 head-on collision */
                 r->bx = DSW(DS_road_pos);
                 r->dx = DSW(DS_sub_unit);
                 r->bx++;
@@ -827,7 +857,7 @@ static Label sim_traffic_update(Reg *r)
         if (!((s16)r->bp > 0)) {
             if (!((s16)r->ax > 6))                         /* cars behind never hit you */
                 r->bx = (u16)(DSW(DS_road_pos) - 6);
-        } else if (!((s16)r->ax < -1) && !((s16)DSW(DS_car_x) > 0x6C - sim_amiga_extra_right())) {
+        } else if (!((s16)r->ax < -1) && !((s16)DSW(DS_car_x) > 0x6C - sim_amiga_extra_right()) && !sim_on_grass()) {
             /* AMIGA wide roads: the car going our way keeps to the outer lane, the inner one is free */
             r->bx = DSW(DS_road_pos);                      /* 0x436E rear-end collision */
             r->dx = DSW(DS_sub_unit);

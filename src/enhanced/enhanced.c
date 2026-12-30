@@ -53,7 +53,7 @@ static int win_y0 = DOS_Y0, win_y1 = DOS_Y1;
 #define WIN_H     (WIN_Y1 - WIN_Y0)
 #define NROWS     126               /* road rows drawn (the original draws 40) */
 #define EYE_ROW   (70.0 - fall_pitch)   /* eye level */
-#define HORIZON   (EYE_ROW + 12.0)  /* horizon row on the open side */
+#define HORIZON   (EYE_ROW + horizon_down)   /* horizon row on the open side */
 #define VALLEY_H  600.0             /* camera height above the valley floor, road Y units */
 #define RIM_H     7.0               /* dark rim under the left road edge, road Y units */
 #define HILL_LEAN (150.0 / 180.0)   /* hillside under the left edge: 1:1 slope, screen px per px */
@@ -71,6 +71,8 @@ static bool active, dirty;
 /* Falling down the hillside on the left (fall_down): how far the car is off its place, in X units to the left, Y
  * units down and road units ahead, and the nose's dip in rows. */
 static double fall_x, fall_y, fall_ahead, fall_pitch;
+/* The horizon below the eye level: the road is high above a valley, or on level land (enh_stage_begin). */
+static double horizon_down = 12;
 #define FALL_DOWN 33.0            /* the depth of the fall */
 
 /* Resolution: output OK x (320 x WIN_H), rendered at SSF x SSF samples per output pixel, so Q internal
@@ -80,7 +82,7 @@ static int OK, SSF, Q, OW, OH, RW, RH;
 static u32   *col;                  /* RW x RH */
 static u8    *mat;                  /* 3-bit colour index the original would hold (for sprite ops) */
 static float *zbuf;
-static bool  *row_claimed;          /* RH: scanline already has its nearest road row */
+static u8    *row_claimed;          /* RH: scanline already has its nearest road row, bits: left, right */
 static int   *row_filled;           /* RH: pixels written on the scanline (each at most once) */
 static int   *row_suffix;           /* RH: columns [row_suffix, RW) of the scanline are all written */
 static u32   *sky;                  /* RH */
@@ -198,7 +200,8 @@ static double noise2(double x, double y, u32 seed)
 
 /* wr: the right half of the road as a multiple of the left (1 = the usual road; Amiga wide roads up to 2) */
 /* tun: the road unit in front of the row lies in a tunnel; light: how bright it is there, 1 = daylight */
-typedef struct { double Z, X, Y, sx, sy, hw, wr; u8 obj, cnt; bool tun; float light; } Row;
+typedef struct { double Z, X, Y, sx, sy, hw, wr; u8 obj, cnt; bool tun; float light;
+                 u8 side[2]; float rock[2]; } Row;         /* left, right of the unit in front (../course.h) */
 
 static Row      rows[NROWS + 1];
 static int      nrows = NROWS;             /* rows in use: the Amiga projection reaches the haze in fewer */
@@ -389,6 +392,13 @@ static double width_of(u8 code) { return (0x140 + 0x40 * (code & 15)) / (double)
 
 /* The right half-width factor in force at unit p: the last width code at or before it (the simulation's). */
 static double width_at(u16 p) { return amiga_road_width(p); }
+static void row_sides(Row *r, u16 pos)
+{
+    for (int d = 0; d < 2; d++) {
+        r->side[d] = (u8)course_side(pos, d ? 1 : -1);
+        r->rock[d] = course_rock(pos, d ? 1 : -1);
+    }
+}
 static float light_at(u16 pos);              /* in a tunnel (below) */
 
 /* AMIGA projection (drive_scene.md §4.3, the road walker 0x1E314). On the Amiga each row is 1/0.910 times as deep
@@ -455,6 +465,7 @@ static void walk_road_amiga(void)
         r->wr = wr;
         r->tun = course_tunnel((u16)(base_pos + i - 1));
         r->light = light_at((u16)(base_pos + i - 1));
+        row_sides(r, (u16)(base_pos + i - 1));
         project(r);
         if (r->Z > AMIGA_ZMAX) {
             nrows = i;
@@ -508,6 +519,7 @@ static void walk_road(void)
         r->wr = wr;
         r->tun = course_tunnel((u16)(base_pos + i - 1));
         r->light = light_at((u16)(base_pos + i - 1));
+        row_sides(r, (u16)(base_pos + i - 1));
         project(r);
     }
 }
@@ -541,7 +553,7 @@ static void clear_rows(int b0, int b1)
 {
     for (size_t i = (size_t)b0 * RW; i < (size_t)b1 * RW; i++) zbuf[i] = Z_INF;
     for (int r = b0; r < b1; r++) {
-        row_claimed[r] = false;
+        row_claimed[r] = 0;
         row_filled[r] = 0;
         row_suffix[r] = RW;
     }
@@ -637,7 +649,40 @@ static void span(int r, double x0, double x1, u32 c, u8 m, float z)
  * original's scanline fill, everything right of the nearest road row on a scanline is cliff. AMIGA wide roads:
  * the right half is b->wr times as wide; where it is wider than 0x224 / 0x1C0 the original right edge gets a
  * dashed white lane mark and the centre line is drawn solid (draw_lane_marks, draw_centre_line). */
-static void road_surface(const Row *a, const Row *b, u8 cnt, u32 cliff, int b0, int b1)
+/* The open land's colours by the EGA colour that Test Drive II gives it: the ground in two shades, then the fields in
+ * the distance (three) and the woods in them. */
+typedef struct { u32 a, b, field[3], wood; } Land;
+static const Land *land_of(int dir)
+{
+    static const Land GREEN = { 0x55903A, 0x4E8835, { 0x4F7A3A, 0x6C9242, 0x84964C }, 0x2F5530 };
+    static const Land BROWN = { 0xB4884E, 0xAC8048, { 0xA47A47, 0xB88F56, 0xC6A46C }, 0x86683C };
+    static const Land SAND  = { 0xE2C982, 0xDCC178, { 0xD8BD78, 0xE4CC8C, 0xEAD8A4 }, 0x9A9A58 };
+    u8 c = course_ground(dir);
+    return c == 2 ? &GREEN : c == 14 ? &SAND : &BROWN;
+}
+
+/* Beside the road at a scanline, `out` the shoulder's edge: level ground with patches of darker and lighter growth, which
+ * give it something that passes by. s: 1 at the near end of the unit, 0 at the far one. */
+static void open_ground(int r, int dir, double out, double cx, double hw, double s, u8 cnt, u16 pos, double z)
+{
+    const Land *l = land_of(dir);
+    float zf = (float)z;
+    u32 base = (cnt >> 1) & 1 ? l->a : l->b;
+    if (z < 900) {
+        double lens = sqrt(4 * s * (1 - s) + 1e-9);
+        for (u32 k = 0; k < 4; k++) {
+            u32 seed = pos * 16u + k * 2u + (dir > 0);
+            double u = h01(seed), w = (0.06 + 0.35 * h01(seed ^ 0x5A5A00)) * lens;
+            double x = cx + dir * hw * (1.5 + 11.0 * u * u + (dir > 0 ? (out - cx) / hw - 1.25 : 0));
+            span(r, x - w * hw, x + w * hw, hazed(k & 1 ? blend(base, l->wood, 0.45f) : blend(base, l->field[2], 0.6f), z), 1, zf);
+        }
+    }
+    u32 c = hazed(base, z);
+    if (dir > 0) span(r, out, 1e6, c, 1, zf);
+    else span(r, -1e6, out, c, 1, zf);
+}
+
+static void road_surface(const Row *a, const Row *b, u8 cnt, u16 pos, u32 cliff, int b0, int b1)
 {
     if (a->sy <= b->sy + 1e-9) return;              /* seen from behind (past a crest) */
     int r0 = ss_row(b->sy), r1 = ss_row(a->sy);
@@ -667,10 +712,12 @@ static void road_surface(const Row *a, const Row *b, u8 cnt, u32 cliff, int b0, 
         span(r, cx - 1.25 * hw, cx - hw, shld, 1, zf);
         span(r, cx - hw, cx + hr, road, 0, zf);
         span(r, cx + hr, cx + hr + 0.25 * hw, shld, 1, zf);
-        if (!row_claimed[r] && !b->tun) {
-            row_claimed[r] = true;
-            span(r, cx + hr + 0.25 * hw, 1e6, hazed(cliff, z), 2, zf);
-        }
+        if (b->tun) continue;
+        if (b->side[1] == SIDE_OPEN) open_ground(r, 1, cx + hr + 0.25 * hw, cx, hw, s, cnt, pos, z);
+        else if (b->side[1] == SIDE_ROCK && !(row_claimed[r] & 2)) span(r, cx + hr + 0.25 * hw, 1e6, hazed(cliff, z), 2, zf);
+        if (b->side[0] == SIDE_OPEN) open_ground(r, -1, cx - 1.25 * hw, cx, hw, s, cnt, pos, z);
+        else if (b->side[0] == SIDE_ROCK && !(row_claimed[r] & 1)) span(r, -1e6, cx - 1.25 * hw, hazed(cliff, z), 2, zf);
+        row_claimed[r] = 3;
     }
 }
 
@@ -686,6 +733,58 @@ static double jag_at(double jag, double h)
  * scanline (faded in above the road edge), so the outline is uneven like the sprite's and the strips
  * still meet without gaps. */
 static double cliff_lean = CLIFF_LEAN;      /* AMIGA cliffs: the slant of clf0 */
+
+/* The outer edge of the shoulder on the left (dir < 0) or the right. */
+static double road_edge(const Row *r, int dir) { return dir < 0 ? r->sx - 1.25 * r->hw : r->sx + (r->wr + 0.25) * r->hw; }
+
+/* Rock of a limited height ha (at a) to hb: like cliff_face up to there, and the ground behind it rises in steps. Also
+ * all rock on the left, where ROCK_HIGH ends above the window. */
+static void low_rock(const Row *a, const Row *b, int dir, double ha, double hb, bool nearest, int b0, int b1)
+{
+    double ax = road_edge(a, dir), bx = road_edge(b, dir), iza = 1.0 / a->Z, izb = 1.0 / b->Z;
+    double ta = ha >= ROCK_HIGH ? -1e6 : a->sy - 180.0 * ha / a->Z, tb = hb >= ROCK_HIGH ? -1e6 : b->sy - 180.0 * hb / b->Z;
+    double top = ta < tb ? ta : tb;
+    int rmax = ss_row(a->sy > b->sy ? a->sy : b->sy);
+    if (rmax > b1) rmax = b1;
+    for (int r = rmax - 1; r >= b0; r--) {
+        double yc = row_y(r);
+        if (yc < top) break;
+        if (row_full(r)) continue;
+        double up_a = a->sy - yc, up_b = b->sy - yc, jag = cliff_jag[r];
+        double xa = ax + dir * (cliff_lean * up_a + jag_at(jag, up_a)), xb = bx + dir * (cliff_lean * up_b + jag_at(jag, up_b));
+        bool behind = nearest || (yc >= tb && yc <= b->sy);     /* the rock goes on outwards at b */
+        double x0 = xa < xb ? xa : xb, x1 = xa < xb ? xb : xa;
+        if (behind && dir > 0) x1 = 1e6;
+        if (behind && dir < 0) x0 = -1e6;
+        int c0 = ss_col(x0 < -9 ? -9 : x0), c1 = ss_col(x1 > 329 ? 329 : x1);
+        if (c0 < 0) c0 = 0;
+        if (c1 > RW) c1 = RW;
+        const float *pz = zbuf + (size_t)r * RW;
+        double dx = xb - xa;
+        for (int c = c0; c < c1; c++) {
+            if (pz[c] != Z_INF) continue;
+            double t = fabs(dx) < 1e-9 ? 1 : ((c + 0.5) / Q - xa) / dx;
+            if (t < 0 && !nearest) t = 1;                       /* outwards: the step at b */
+            t = t < 0 ? 0 : t > 1 ? 1 : t;
+            if (yc > a->sy + (b->sy - a->sy) * t || yc < ta + (tb - ta) * t) continue;
+            double z = 1.0 / (iza + (izb - iza) * t);
+            put(r, c, cliff_tab[zlut_idx(z)], 2, (float)z);
+        }
+    }
+}
+
+/* Where rock or land begins after a drop: its front, down into the valley, at row a. */
+static void front_face(const Row *a, int dir, u32 c, int b0, int b1)
+{
+    int r0 = ss_row(a->sy);
+    u32 h = hazed(c, a->Z);
+    for (int r = r0 < b0 ? b0 : r0; r < b1; r++) {
+        double x = road_edge(a, dir) - dir * jag_at(hill_jag[r], row_y(r) - a->sy);
+        if (row_full(r)) continue;
+        if (dir > 0) span(r, x, 1e6, h, 2, (float)a->Z);
+        else span(r, -1e6, x, h, 2, (float)a->Z);
+    }
+}
 
 static void cliff_face(const Row *a, const Row *b, bool nearest, int b0, int b1)
 {
@@ -730,26 +829,32 @@ static void cliff_face(const Row *a, const Row *b, bool nearest, int b0, int b1)
     }
 }
 
-/* Below the left road edge: a dark rim straight down, then the hillside falling away outwards to the
+/* The colour of the hillside below a road: on the stages of Test Drive II that of the land, in the shade. */
+static u32 hill_colour(int dir) { return course_translated() ? blend(land_of(dir)->a, C_HILL_TOP, 0.45f) : C_HILL; }
+
+/* A side of the road that goes down (dir < 0: the left). Below the road's edge: a dark rim straight
+ * down, then the hillside falling away outwards to the
  * bottom of the window. On a straight road the hillside stays under the road; on left bends it
  * carries the far road. The hillside's outer edge is notched like the rock face (hill_jag[]). */
-static void left_side(const Row *a, const Row *b, int b0, int b1)
+static void drop_side(const Row *a, const Row *b, int dir, int b0, int b1)
 {
-    double ax = a->sx - 1.25 * a->hw, bx = b->sx - 1.25 * b->hw;
+    const u32 hill = hill_colour(dir);
+    double ax = road_edge(a, dir), bx = road_edge(b, dir);
     double iza = 1.0 / a->Z, izb = 1.0 / b->Z;
     int r0 = ss_row(a->sy < b->sy ? a->sy : b->sy);
     if (r0 < b0) r0 = b0;
-    if (r0 >= b1 || strip_offscreen(ax, a->sy, bx, b->sy, HILL_LEAN, CLIFF_JAG, r0, b1)) return;
+    if (r0 >= b1 || strip_offscreen(ax, a->sy, bx, b->sy, -dir * HILL_LEAN, CLIFF_JAG, r0, b1)) return;
     double zmin = a->Z < b->Z ? a->Z : b->Z;
     int rim_end = ss_row((a->sy > b->sy ? a->sy : b->sy) + 180.0 * RIM_H / zmin) + 1;
     for (int r = r0; r < b1; r++) {
         double yc = row_y(r);
         double ha = yc - a->sy, hb = yc - b->sy, jag = hill_jag[r];
-        double xa = ax - HILL_LEAN * ha, xb = bx - HILL_LEAN * hb;
+        double xa = ax + dir * HILL_LEAN * ha, xb = bx + dir * HILL_LEAN * hb;
         bool rim = r < rim_end && fabs(bx - ax) > 1e-9;
-        if (!rim && xa + CLIFF_JAG < 0 && xb + CLIFF_JAG < 0) break;   /* only moves further left downwards */
-        xa += jag_at(jag, ha);
-        xb += jag_at(jag, hb);
+        /* it only moves further out downwards */
+        if (!rim && (dir < 0 ? xa + CLIFF_JAG < 0 && xb + CLIFF_JAG < 0 : xa - CLIFF_JAG > 320 && xb - CLIFF_JAG > 320)) break;
+        xa -= dir * jag_at(jag, ha);
+        xb -= dir * jag_at(jag, hb);
         if (row_full(r)) continue;
         const float *pz = zbuf + (size_t)r * RW;
         /* rim: vertical, between the unslanted edge points */
@@ -782,7 +887,7 @@ static void left_side(const Row *a, const Row *b, int b0, int b1)
             if (yc < foot) continue;
             double z = 1.0 / (iza + (izb - iza) * t);
             double v = (yc - foot) * z / 180.0;
-            u32 c2 = v < RIM_H ? C_RIM : blend(C_HILL_TOP, C_HILL, (float)(v > 60.0 ? 1.0 : v / 60.0));
+            u32 c2 = v < RIM_H ? C_RIM : blend(C_HILL_TOP, hill, (float)(v > 60.0 ? 1.0 : v / 60.0));
             put(r, c, hazed(c2, z), 2, (float)z);
         }
     }
@@ -861,22 +966,27 @@ static void tunnel_shell(const Row *a, const Row *b, u16 pos, int b0, int b1)
     }
 }
 
-/* The mountain the tunnel goes into, at row p: rock from the cliff on the right to a slope on the left, and the
+/* The mountain the tunnel goes into, at row p: rock on to the cliff beside the road or else down a slope, and the
  * concrete around the opening, which stays free. */
-static void tunnel_portal(const Row *p, const Hole *h, int b0, int b1)
+static void tunnel_portal(const Row *p, const Hole *h, const u8 side[2], int b0, int b1)
 {
     float zf = (float)p->Z;
-    double left = p->sx - 3.4 * p->hw;
     for (int r = b0; r < b1; r++) {
         if (row_full(r)) continue;
-        double y = row_y(r), up = p->sy - y, x0, x1, f0, f1;
-        double edge = left + 0.8 * up + jag_at(cliff_jag[r], fabs(up));
-        double cliff = p->sx + (p->wr + 0.25) * p->hw + cliff_lean * up;
-        if (up > 0 && edge > cliff) edge = cliff;          /* above the slope only the cliff goes on */
+        double y = row_y(r), up = p->sy - y, x0, x1, f0, f1, jag = jag_at(cliff_jag[r], fabs(up));
+        double from = p->sx - 3.4 * p->hw + 0.8 * up + jag, to = p->sx + (p->wr + 2.4) * p->hw - 0.8 * up - jag;
+        double wall0 = road_edge(p, -1) - cliff_lean * up, wall1 = road_edge(p, 1) + cliff_lean * up;
+        if (side[1] == SIDE_ROCK && up > 0 && from > wall1) from = wall1;   /* above the slope only the cliff goes on */
+        if (side[0] == SIDE_ROCK && up > 0 && to < wall0) to = wall0;
+        if (side[0] == SIDE_ROCK) from = -9;
+        if (side[1] == SIDE_ROCK) to = 329;
+        from = from < -9 ? -9 : from > 329 ? 329 : from;
+        to = to < -9 ? -9 : to > 329 ? 329 : to;
         bool open = up > 0 && hole_span(h, y, 0, &x0, &x1), frame = up > 0 && hole_span(h, y, TUN_FRAME, &f0, &f1);
         u32 rock = cliff_tab[zlut_idx(p->Z)];
-        int c0 = ss_col(edge), c1 = RW;
+        int c0 = ss_col(from), c1 = ss_col(to);
         if (c0 < 0) c0 = 0;
+        if (c1 > RW) c1 = RW;
         const float *pz = zbuf + (size_t)r * RW;
         for (int c = c0; c < c1; c++) {
             if (pz[c] != Z_INF) continue;
@@ -1101,19 +1211,35 @@ static void prepare_road(void)
     }
 }
 
+static void road_sides(const Row *a, const Row *b, bool nearest, int b0, int b1)
+{
+    for (int d = 1; d >= 0; d--) {
+        int dir = d ? 1 : -1;
+        if (b->side[d] == SIDE_DROP) drop_side(a, b, dir, b0, b1);
+        if (b->side[d] != SIDE_ROCK) continue;
+        double hb = b->rock[d], ha = nearest ? hb : a->tun && !b->tun ? hb : a->side[d] == SIDE_ROCK ? a->rock[d] : 0;
+        if (d && ha >= ROCK_HIGH && hb >= ROCK_HIGH) cliff_face(a, b, nearest, b0, b1);
+        else low_rock(a, b, dir, ha, hb, nearest, b0, b1);
+    }
+}
+
 static void draw_road(int b0, int b1)
 {
     if (fall_y > 0) {                          /* beside the road its part next to the car is in view as well */
         Row near = rows[0];
         near.Z = 3;                            /* projected as in project(), whose limits would bend the edge */
-        double slope = 1.25 * ROAD_HW + near.Y + 14.0 * fall_y / FALL_DOWN;   /* the slope stays right of the car */
-        if (near.X < slope) near.X = slope;
+        double slope = near.Y + 14.0 * fall_y / FALL_DOWN;   /* the slope stays beside the car */
+        int dir = DSS(DS_car_x) < 0 ? 1 : -1;
+        if (dir < 0 && near.X < 1.25 * ROAD_HW + slope) near.X = 1.25 * ROAD_HW + slope;
+        if (dir > 0 && near.X > -(near.wr + 0.25) * ROAD_HW - slope) near.X = -(near.wr + 0.25) * ROAD_HW - slope;
         near.sx = 120.0 + 150.0 * near.X / near.Z;
         near.sy = EYE_ROW - 180.0 * near.Y / near.Z;
         near.hw = 10125.0 / near.Z;
-        road_surface(&near, &rows[0], rows[0].cnt, cliff_colour, b0, b1);
-        cliff_face(&near, &rows[0], true, b0, b1);
-        left_side(&near, &rows[0], b0, b1);
+        Row here = rows[0];
+        row_sides(&here, base_pos);
+        here.tun = false;
+        road_surface(&near, &here, here.cnt, base_pos, cliff_colour, b0, b1);
+        road_sides(&near, &here, true, b0, b1);
     }
     Hole h;
     bool in = rows[1].tun;
@@ -1132,19 +1258,21 @@ static void draw_road(int b0, int b1)
         if (b->tun) {
             if (!in) {
                 h = hole_at(a);
-                tunnel_portal(a, &h, b0, b1);
+                tunnel_portal(a, &h, b->side, b0, b1);
                 hole = &h;
             }
             in = true;
-            road_surface(a, b, b->cnt, cliff_colour, b0, b1);
+            road_surface(a, b, b->cnt, (u16)(base_pos + i), cliff_colour, b0, b1);
             tunnel_shell(a, b, (u16)(base_pos + i), b0, b1);
             continue;
         }
         in = false;
         hole = NULL;
-        road_surface(a, b, b->cnt, cliff_colour, b0, b1);
-        cliff_face(a, b, i == 0, b0, b1);
-        left_side(a, b, b0, b1);
+        road_surface(a, b, b->cnt, (u16)(base_pos + i), cliff_colour, b0, b1);
+        for (int d = 0; d < 2; d++)
+            if (i > 0 && !a->tun && a->side[d] == SIDE_DROP && b->side[d] != SIDE_DROP)
+                front_face(a, d ? 1 : -1, b->side[d] == SIDE_ROCK ? cliff_colour : hill_colour(d ? 1 : -1), b0, b1);
+        road_sides(a, b, i == 0, b0, b1);
     }
     hole = NULL;
 }
@@ -1208,7 +1336,7 @@ static void prepare_background(void)
     if (amiga.sky) move_clouds();
     /* mountain heights per internal column */
     for (int c = 0; c < RW; c++) {
-        if (amiga.sky) {                                /* AMIGA sky: no mountains */
+        if (amiga.sky || !course_has_mountains()) {     /* AMIGA sky: no mountains */
             far_top[c] = near_top[c] = (float)HORIZON;
             snow[c] = -1e9f;
             continue;
@@ -1245,6 +1373,13 @@ static void valley_row(int oy)
     float hz = (float)(HORIZON_HAZE * (1.0 - exp(-D / 45000.0)));
     double contrast = exp(-D / 30000.0);
     Rgb fa = hex(C_FIELD_A), fb = hex(C_FIELD_B), fc = hex(C_FIELD_C), wood = hex(C_WOOD), hazec = hex(C_HAZE);
+    if (course_translated()) {
+        const Land *l = land_of(-1);
+        fa = hex(l->field[0]);
+        fb = hex(l->field[1]);
+        fc = hex(l->field[2]);
+        wood = hex(l->wood);
+    }
     for (int x = 0; x < OW; x++) {
         double lat = ((x + 0.5) / OK - 120.0) * D / 150.0;
         double wx = cam_x + D * bg_sv + lat * bg_cv, wz = cam_z + D * bg_cv - lat * bg_sv;
@@ -1742,7 +1877,7 @@ static double lane_wr(double t)
 static void amiga_row_objects(const Row *r)
 {
     double s = r->hw / 448.0, k = s / 0.45;
-    if (!(r->cnt & 0x0F) && am_pst[3])
+    if (!(r->cnt & 0x0F) && am_pst[3] && r->side[0] == SIDE_DROP)
         add_image(am_pst[3], 1, 6, r->sx - r->hw, r->sy - 35.0 * s, k, r->Z, r->sy);
     u8 code = r->obj & 0x3F;
     if (code < 2 || code > 0x0E || !am_sign[code][4]) return;
@@ -1774,9 +1909,16 @@ static void collect_objects(void)
         double W = r->hw * 4.0;
         int idx = small_idx(W);
         double k = small_k(W, idx);
+        if (r->side[1] == SIDE_DROP && !(r->cnt & 0x0F)) {       /* the poles stand where it goes down */
+            u16 e = (u16)(0x0FA7 + 4 * idx);
+            const Spr *pol = spr_get(far_rd(DGROUP, (u16)(e + 0x10)));
+            double top = r->sy - (pol ? pol->h : 8) * k, x = road_edge(r, 1);
+            add_item(e, OP_AND, 1, 6, false, x, top, k, r->Z, 1.0f);
+            add_item((u16)(e + 0x10), OP_OR, 1, 7, false, x, top, k, r->Z, 1.0f);
+        }
         if (amiga.signs) {                                       /* AMIGA road signs and posts */
             amiga_row_objects(r);
-        } else if (!(r->cnt & 0x0F)) {                           /* pole every 16 units, left shoulder */
+        } else if (!(r->cnt & 0x0F) && r->side[0] == SIDE_DROP) {   /* pole every 16 units, left shoulder */
             u16 e = (u16)(0x0FA7 + 4 * idx);
             const Spr *pol = spr_get(far_rd(DGROUP, (u16)(e + 0x10)));
             double top = r->sy - (pol ? pol->h : 8) * k;
@@ -1795,17 +1937,23 @@ static void collect_objects(void)
             add_item(post, OP_OR, 1, 5, true, x - (ps ? ps->hx : 0) * k, top, k, r->Z, 1.0f);
         }
         if (i < 55) {                                            /* cliff-foot pieces, XOR as the original */
-            u16 pe = DSW((u16)(DS_roadside_pattern + (((u8)(r->cnt << 1)) & 0x1E)));
+            for (int d = 0; d < 2; d++) {
+            if (r->side[d] == SIDE_DROP) continue;
+            bool open = r->side[d] == SIDE_OPEN;                 /* there only the mounds, further out as well */
+            if (!open && r->rock[d] < 60) continue;
+            u16 pe = DSW((u16)(DS_roadside_pattern + (((u8)((r->cnt + (d ? 0 : 5)) << 1)) & 0x1E)));
             u8 type = (u8)pe, cnt = (u8)(pe >> 8);
-            if (type < 6) {
+            double out = open ? 0.15 + 5.0 * h01((base_pos + i) * 2u + (u32)d) : 0;
+            if (type < (open ? 2 : 6)) {
                 double s = W / 16.0 > 31 ? 31 : W / 16.0;
                 double y = r->sy - floor(s / 2.0) * cnt;
                 Item *it = add_item((u16)(0x0FC7 + (type << 4) + 4 * idx), OP_XOR, 0, 0, false,
-                                    r->sx + (r->wr + 0.25) * r->hw, y, k, r->Z, 1.0f);   /* AMIGA wide roads: at the wall */
+                                    road_edge(r, d ? 1 : -1) + (d ? out : -out) * r->hw, y, k, r->Z, 1.0f);   /* at the wall */
                 /* The original XORs them onto whatever lies below, so the grass mounds (rck*, types 0-1)
                  * straddling the shoulder edge came out half green, half black. Apply each type to one
                  * backdrop: mounds to the shoulder (green), tufts and cracks to the cliff. */
                 if (it) it->base = type < 2 ? 1 : 2;
+            }
             }
         }
     }
@@ -2712,6 +2860,23 @@ static bool ov_dirty(void)
     return d;
 }
 
+/* The mirror's picture has one colour for the rock and the ground, brown: on stages without rock it gets the land's. */
+static void mirror_ground(u32 *px, int k)
+{
+    if (course_has_rock()) return;
+    const u32 brown = gfx_palette_rgb(10) & 0xFFFFFF, land[2] = { land_of(-1)->a, land_of(1)->a };
+    for (int y = MIR_Y0; y < MIR_Y1; y++)
+        for (int x = MIR_X0, side = 0; x < MIR_X1; x++) {
+            u32 *d = px + (size_t)(y * k) * OW + (size_t)x * k;
+            if ((*d & 0xFFFFFF) != brown) {
+                if (x > MIR_X0 && (d[-1] & 0xFFFFFF) == land[0]) side = 1;      /* over the road */
+                continue;
+            }
+            for (int j = 0; j < k; j++)
+                for (int i = 0; i < k; i++) d[(size_t)j * OW + i] = land[side];
+        }
+}
+
 /* The Amiga cars in the mirror, except under its frame and where the EGA picture changed after the frame. */
 static void draw_mirror_cars(u32 *px, int k)
 {
@@ -2815,6 +2980,7 @@ static void ov_draw(u32 *px, int k)
             }
         }
     }
+    mirror_ground(px, k);
     draw_mirror_cars(px, k);
     const u32 *dash = amiga_dash_layer();              /* AMIGA dashboards: the cockpit over everything */
     if (dash)
@@ -2875,6 +3041,7 @@ void enh_stage_begin(void)
     win_y1 = dash ? 117 : DOS_Y1;
     cloud_view = 1e9;
     cloud_ns = 0;
+    horizon_down = course_has_drops() ? 12 : 1.5;
     active = false;
     sm_valid = false;
     last_ns = 0;
@@ -2994,6 +3161,10 @@ static void fall_down(void)
 {
     uint64_t t0 = host_time_ns();
     double out0 = 1.25 * ROAD_HW + FALL_DOWN - DSS(DS_car_x) / 8.0;   /* to where the slope is that low */
+    if (out0 < 0) out0 = 0;                                /* it was beside the road on open land already */
+    if (DSS(DS_car_x) < 0)                                 /* on the right, on some courses */
+        out0 = -((amiga_road_width(DSW(DS_road_pos)) + 0.25) * ROAD_HW + FALL_DOWN + DSS(DS_car_x) / 8.0);
+    if (DSS(DS_car_x) < 0 && out0 > 0) out0 = 0;
     for (double t = 0; t < 1; ) {
         host_frame_begin();
         double ns = (double)(host_time_ns() - t0);
@@ -3011,8 +3182,8 @@ void enh_crash_sequence(void)
 {
     /* What happened (sim.c): the engine revved too high, the car left the road on the left, where it goes down,
      * or it hit something: another car, the police or the rock face. */
-    bool blown = DSW(DS_rpm) > sim_rpm_limit(), down = !blown && DSS(DS_car_x) > 0x264
-                                                      && !course_tunnel(DSW(DS_road_pos));   /* there it is a wall */
+    bool blown = DSW(DS_rpm) > sim_rpm_limit(), down = !blown && (DSS(DS_car_x) > 0x264 || DSS(DS_car_x) < -0x236 - sim_amiga_extra_right())
+        && !course_tunnel(DSW(DS_road_pos)) && course_side(DSW(DS_road_pos), DSS(DS_car_x) > 0 ? -1 : 1) == SIDE_DROP;
     crash_clear();
     if (down) fall_down();
     int fr = host_frame_rate();

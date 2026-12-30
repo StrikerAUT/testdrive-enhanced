@@ -18,7 +18,7 @@ Based on [kylofon's Test Drive Enhanced](https://github.com/kylofon/testdrive-en
 * A Corvette that revs up to 8200 rpm, pulls harder in fourth gear and skids a little sooner.
 * A sixth car to drive, the Jaguar XJ220, in the PC and the Amiga version (its files are in `assets/xj220` beside the program).
 * A choice of courses: the game's own mountain road, and the roads of Test Drive II if you have its PC version (work in progress:
-  with their tunnels, otherwise in the mountain road's landscape for now).
+  with their tunnels and landscape, no bridges, trees or buildings yet).
 * A strip of the bonnet in view while driving, in the shape and colour of each car.
 * The Amiga's insects on the windscreen at high speed, and graffiti on the rock face:
   a rare smiley, a snail, a speed camera, a chequered flag and a line of writing on every stage.

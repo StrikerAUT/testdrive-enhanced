@@ -7,9 +7,12 @@
 - The courses of Test Drive II need the files of its PC version (`TDS20.DAT` and so on) in a folder `Game TD2` beside the
   program, or in the one given with `--td2-dir`. None are included. Without them the mountain road is there as before.
 - Their stages are driven on this game's road, with Test Drive II's bends, hills, third lanes, signs, obstacles, radar
-  traps and traffic. The landscape is still the mountain road's: no bridges or open country yet.
+  traps and traffic. There are no bridges, trees or buildings yet.
 - Tunnels where Test Drive II has them: a concrete portal in the mountain, walls and lamps, daylight at the end and a dark
   mirror. The wall is on both sides there: to the left the car hits it instead of falling down the hillside.
+- The landscape of Test Drive II: meadows, desert and sand in its colours, with rock or a drop on either side of the road
+  where it has them, also both at once. On open land the car can leave the road and come back; it slows down to about
+  35 mph there. On the right it can now go over the edge as well.
 - North Germany is put together from the PC's stages that match those of the Amiga disk.
 - Every course has its own high scores.
 - Developer aid: `TD_ENH_COURSE=n` (0..4).

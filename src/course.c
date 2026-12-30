@@ -22,6 +22,8 @@
 #define MAX_UNITS     6000
 
 #define T_RECORDS     0x014
+#define T_COLOURS     0x320
+#define T_NO_MOUNTAIN 0x38E
 #define T_LENGTH      0x3A3
 #define T_FINISH      0x3A5
 #define T_ONCOMING    0x3A9
@@ -50,6 +52,10 @@ static int units;                                          /* of the translated 
 static u8 object[MAX_UNITS];
 static float width[MAX_UNITS];
 static bool tunnel[MAX_UNITS];
+static u8 beside[2][MAX_UNITS];                            /* left, right: SIDE_* */
+static float rock[2][MAX_UNITS];
+static u8 ground[2];
+static bool drops, rocks, mountains;
 
 /* ---- the files */
 
@@ -449,7 +455,38 @@ static void translate_sides(const u8 *img, int finish)
     for (int u = 0; u < finish; u++) {
         side ^= img[T_RECORDS + (img[T_STREAM + u] & 0x7F) * 4] & 0xFE;
         tunnel[u] = side == 0xD6 || side == 0xBA;
+        beside[0][u] = side & 0x40 ? SIDE_ROCK : side & 0x20 ? SIDE_DROP : SIDE_OPEN;
+        beside[1][u] = side & 0x08 ? SIDE_ROCK : side & 0x04 ? SIDE_DROP : SIDE_OPEN;
     }
+    drops = rocks = false;
+    for (int d = 0; d < 2; d++) {
+        /* where several things change, they do so one unit after the other: only what follows counts */
+        for (int u = finish - 2, end = finish; u >= -1; u--) {
+            if (u >= 0 && beside[d][u] == beside[d][u + 1]) continue;
+            if (end - u - 1 < 4 && end < finish)
+                for (int k = u + 1; k < end; k++) beside[d][k] = beside[d][end];
+            end = u + 1;
+        }
+        int from = 0;                                      /* the rock rises from its ends, and out of a tunnel */
+        for (int u = 0; u < finish; u++) {
+            bool solid = beside[d][u] == SIDE_ROCK || tunnel[u];
+            if (beside[d][u] == SIDE_ROCK) rocks = true;
+            if (u >= 30 && beside[d][u] == SIDE_DROP && beside[d][u - 30] == SIDE_DROP) drops = true;
+            if (!solid) from = u + 1;
+            float n = (float)(u - from + 1);
+            rock[d][u] = !solid ? 0 : from == 0 || n > 30 ? ROCK_HIGH : 4 * n + 0.5f * n * n;
+        }
+        from = finish;
+        for (int u = finish - 1; u >= 0; u--) {
+            if (rock[d][u] == 0) from = u;
+            float n = (float)(from - u), h = 4 * n + 0.5f * n * n;
+            if (from < finish && n <= 30 && h < rock[d][u]) rock[d][u] = h;
+            if (rock[d][u] < ROCK_HIGH) rock[d][u] *= 0.85f + 0.3f * (float)((u * 7919 + d * 31) % 17) / 16;
+            if (beside[d][u] != SIDE_ROCK) rock[d][u] = 0;
+        }
+        ground[d] = img[T_COLOURS + d * 4 + 2] & 0x0F;
+    }
+    mountains = !img[T_NO_MOUNTAIN];
 }
 
 void course_stage_begin(int stage)
@@ -494,6 +531,30 @@ u8 course_object(u16 pos, u8 record_object)
     int u = unit_of(pos);
     return u >= 0 && u < units ? object[u] : 0;
 }
+
+/* The nearest unit of the stage: its ends go on as they are. */
+static int near_unit(u16 pos)
+{
+    int u = unit_of(pos);
+    return u < 0 ? 0 : u >= units ? units - 1 : u;
+}
+
+int course_side(u16 pos, int dir)
+{
+    if (!translated) return dir < 0 ? SIDE_DROP : SIDE_ROCK;
+    return beside[dir > 0][near_unit(pos)];
+}
+
+float course_rock(u16 pos, int dir)
+{
+    if (!translated) return dir < 0 ? 0 : ROCK_HIGH;
+    return rock[dir > 0][near_unit(pos)];
+}
+
+u8   course_ground(int dir) { return ground[dir > 0]; }
+bool course_has_drops(void) { return !translated || drops; }
+bool course_has_rock(void) { return !translated || rocks; }
+bool course_has_mountains(void) { return !translated || mountains; }
 
 bool course_tunnel(u16 pos)
 {

@@ -84,6 +84,11 @@ static void fill_road_scanlines(bool mirror)
     /* ENH: in a tunnel the mirror shows neither rock nor valley beside the road; plane 3 leaves it dark */
     const bool dark = mirror && course_tunnel((u16)(DSW(DS_road_pos) - 4));
     const u16 rock = scene_cur_plane(dark ? 3 : 1), valley = scene_cur_plane(dark ? 3 : 2);
+    /* ENH: with rock on the left, or a drop on the right, the other way round */
+    const u16 at = (u16)(DSW(DS_road_pos) - 4);
+    const bool turned = mirror && !dark && course_translated();
+    const u16 left = turned && course_side(at, -1) != SIDE_DROP ? rock : valley;
+    const u16 right = turned && course_side(at, 1) == SIDE_DROP ? valley : rock;
 
     DSB(min_ol_sy) = (u8)(DSB(min_ol_sy) << 1);            /* byte doubling in place (quirk) */
     u16 si = (u16)(DSW(mirror ? DS_top_sy_mirror : DS_top_sy) << 1);
@@ -99,10 +104,10 @@ static void fill_road_scanlines(bool mirror)
             p.di = (u16)(p.di + 0x1E);
             p.dx = 0x1E;
         }
-        p.es = valley;
+        p.es = left;
         if ((s16)si > (s16)DSW(min_ol_sy) && (s16)DSW(min_ol) < (s16)DSW((u16)(s_ol + si))) {
             if (fill_span_to(&p, DSW(min_ol), mirror)) goto next;
-            p.es = rock;
+            p.es = turned ? left : rock;
         }
         if (fill_span_to(&p, DSW((u16)(s_ol + si)), mirror)) goto next;
         p.es = scene_cur_plane(0);
@@ -118,7 +123,7 @@ static void fill_road_scanlines(bool mirror)
         }
         p.es = scene_cur_plane(0);
         if (fill_span_to(&p, DSW((u16)(s_or + si)), mirror)) goto next;
-        p.es = rock;
+        p.es = right;
         fill_span_to(&p, 0x140, mirror);
     next:
         si = (u16)(si + 2);
@@ -188,6 +193,17 @@ void draw_mirror_background(void)
     bool gt = (s32)(s16)ax - 0x1E > 0;                    /* sub ax,1Eh ; jg */
     ax = (u16)(ax - 0x1E);
 
+    if (course_side((u16)(DSW(DS_road_pos) - 4), 1) != SIDE_ROCK) {   /* ENH: sky, and rock on the left if there is */
+        u16 n = course_side((u16)(DSW(DS_road_pos) - 4), -1) == SIDE_ROCK ? 3 : 0;
+        do {
+            u16 di = (u16)(CSW(bp) + 0x1E);
+            bp = (u16)(bp + 2);
+            if (n) di = scene_stos_ff(scene_cur_plane(1), di, n);
+            scene_stos_ff(scene_cur_plane(2), di, (u16)(0x0A - n));
+            si++;
+        } while (si != DSW(DS_crest_sy));
+        return;
+    }
     if (!gt || (s16)ax >= (s16)dx) {
         u16 es = !gt ? scene_cur_plane(1) : scene_cur_plane(2);
         do {
@@ -603,7 +619,7 @@ void draw_road_mirror(void)
         /* mirror horizon cliff */
         {
             u16 ax = DSW(DS_cut_x_mirror);
-            if (!course_tunnel((u16)(DSW(DS_road_pos) - 4)) &&
+            if (!course_tunnel((u16)(DSW(DS_road_pos) - 4)) && course_side((u16)(DSW(DS_road_pos) - 4), 1) == SIDE_ROCK &&
                 !((s16)ax < 0xF0) && (s16)ax < 0x140 && bp == DSW(DS_cut_row_mirror)) {
                 u16 d = DSW(DS_cut_sy_mirror);
                 if (!((s16)d < 0xF)) d = 0xF;

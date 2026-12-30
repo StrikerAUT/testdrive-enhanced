@@ -34,6 +34,17 @@ u16  course_score_factor(int stage);
 bool course_translated(void);              /* a stage of Test Drive II is loaded */
 u8   course_object(u16 pos, u8 record_object);
 bool course_tunnel(u16 pos);               /* the unit lies in a tunnel */
-double course_width(u16 pos);              /* the right half of the road, 1.0 = the usual width */
+/* What lies beside the road at a unit, on the left (dir < 0) or the right: the mountain road has a drop on the left and
+ * rock on the right everywhere. On open land the car may leave the road. */
+enum { SIDE_OPEN, SIDE_ROCK, SIDE_DROP };
+int  course_side(u16 pos, int dir);
+#define ROCK_HIGH 1000.0f                  /* the rock goes on upwards out of view */
+float course_rock(u16 pos, int dir);       /* its height in the road's Y units: it rises and falls at its ends */
+u8   course_ground(int dir);               /* the colour of the open land: 2 green, 6 brown, 14 sand (EGA) */
+bool course_has_drops(void);               /* the stage lies above a valley somewhere (bridges do not count) */
+bool course_has_rock(void);
+bool course_has_mountains(void);           /* in the distance */
+double course_width(u16 pos); 
+             /* the right half of the road, 1.0 = the usual width */
 /* The high-score file of the course: `base` for the mountain road, else with an ending of its own. */
 const char *course_file(const char *base);
