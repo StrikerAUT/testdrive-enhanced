@@ -79,7 +79,8 @@ u8 *xj220_gas_picture(u32 *size)
             if (v > votes) { votes = v; best = i; }
         }
         col[k] = pic[best]->palette2[pic[best]->index[k]];
-        sure[k] = votes >= 3 || n < 3;
+        /* two are enough for a light place, like the letters of ICE: only tyres and shadows are alike by chance */
+        sure[k] = votes >= 3 || n < 3 || (votes == 2 && (col[k] >> 8) + (col[k] >> 4 & 15) + (col[k] & 15) >= 15);
     }
     for (int y = split; y < H; y++)
         for (int x = 0; x < W; x++) {

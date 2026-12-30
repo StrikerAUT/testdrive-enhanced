@@ -386,10 +386,12 @@ def side_mask(amiga):
     return m
 
 
-# The picture's car is too short for its height. In the showroom the bodywork is drawn out, to 57 % of the length
-# between the axles, 22 % before and 21 % behind them: (column in the picture, column on the screen). The wheels and the side window
-# only move, so everything else here is in the picture's columns, and showroom_car() comes last.
-LONG = [(0, 0), (22, 7), (50, 52), (95, 97), (120, 134), (161, 175), (195, 225), (241, 271), (274, 312), (320, 320)]
+# The picture's car is too short for its height, and its wheels are round in pixels. The game's pixels are 1.2 times as
+# high as wide, and the original cars are drawn for that: rims of 16 inches are 28 x 24 pixels. So in the showroom the
+# picture is drawn out, to the scale of the Testarossa: 4.93 m are 300 columns, 57 % of them between the axles, and
+# the rims (17 inches in front, 18 behind) 31 and 32: (column in the picture, column on the screen). The side window only
+# moves, so everything else here is in the picture's columns, and showroom_car() comes last.
+LONG = [(0, 0), (22, 12), (52.5, 54.4), (92.5, 101.6), (120, 134), (161, 175), (196.5, 224), (238.5, 274), (274, 312), (320, 320)]
 LOGO = (8, 1)                                                     # the name's distance from the corner
 
 
@@ -606,7 +608,7 @@ def make_pc(view):
     sb = [("car", sprite(only[:80], 0, 0)), ("name", sprite(full, 0, 0)), ("stat", sprite(sx[88:200], 0, 88))]
     for i in range(3):
         f, r = ega(showroom_car(spin(rgb, FRONT, 24 * i))), ega(showroom_car(spin(rgb, REAR, 24 * i)))
-        sb += [(f"frm{'ABC'[i]}", sprite(f[44:76, 56:96], 56, 44)), (f"rrm{'ABC'[i]}", sprite(r[44:76, 224:264], 224, 44))]
+        sb += [(f"frm{'ABC'[i]}", sprite(f[44:76, 56:104], 56, 44)), (f"rrm{'ABC'[i]}", sprite(r[44:76, 224:272], 224, 44))]
     names = []
     for i, (step, hand) in enumerate(WINDOW):
         w_ = ega(showroom_car(window(rgb, step, col, hand))) if step else only
@@ -646,7 +648,7 @@ def make_pc(view):
         sheet[339:395, 248:312] = gate([BLACK, GREY, LIGHT, WHITE, WHITE])
         sheet[200:280, 320:] = ega(window(rgb, 12, col, 0))[:80]
         sheet[300:320, 320:368] = ega(window(rgb, 5, col))[18:38, 120:168]
-        sheet[320:384, 340:604] = np.where(keep, 3, g)
+        sheet[320:384, 320:] = np.where(gm[13:77], g, 3)
         sheet[400:522, 0:224] = big[:122]
         sheet[400:431, 240:304] = out
         Image.fromarray(EGA[sheet].astype(np.uint8)).resize((1280, 1200), 0).save(view / "pc.png")
@@ -754,7 +756,7 @@ def make_amiga(view):
         return shape(np.where(lcar[y:y + h, x:x + w], i, pic[y:y + h, x:x + w]), x, y)
     items = []
     for i in range(3):
-        items += [(f"frm{i}", cut(spin(rgb, FRONT, 24 * i), 48, 46, 48, 28)), (f"rrm{i}", cut(spin(rgb, REAR, 24 * i), 224, 46, 48, 28))]
+        items += [(f"frm{i}", cut(spin(rgb, FRONT, 24 * i), 48, 46, 64, 28)), (f"rrm{i}", cut(spin(rgb, REAR, 24 * i), 224, 46, 48, 28))]
     items += [("logo", shape(np.zeros((22, 64), int), 0, 0))]
     order = ["frm0", "frm1", "frm2", "rrm0", "rrm1", "rrm2"] + ["logo"] * 5
     for i, (step, hand) in enumerate(WINDOW[1:]):

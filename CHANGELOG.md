@@ -24,7 +24,9 @@
   finish, she arrests him and the sentence is read. This needs the folders `pics` and `cars` of the Amiga version in
   `Game TD2/Amiga` as well as `scen`; without them the course ends at the dealership as before. The stations between the
   stages are still those of Test Drive.
-- The Jaguar XJ220 at the petrol station is the longer one of the car selection.
+- The Jaguar XJ220 at the petrol station is the one of the car selection. In both places it is drawn to the scale of the
+  Testarossa now, and its wheels are round on the screen and as large as rims of 17 and 18 inches should be.
+- Amiga petrol station with the XJ220: the ICE sign behind the car is whole.
 - North Germany is put together from the PC's stages that match those of the Amiga disk.
 - Every course has its own high scores.
 - Developer aid: `TD_ENH_COURSE=n` (0..4).
