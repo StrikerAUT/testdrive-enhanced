@@ -49,6 +49,7 @@ static bool own_kept;
 static int units;                                          /* of the translated stage */
 static u8 object[MAX_UNITS];
 static float width[MAX_UNITS];
+static bool tunnel[MAX_UNITS];
 
 /* ---- the files */
 
@@ -440,6 +441,17 @@ static void translate_width(const u8 *img, int finish)
         if (width[u] > width[u + 1] + 1 / 16.0f) width[u] = width[u + 1] + 1 / 16.0f;
 }
 
+/* The flags of a record switch the sides of the road on and off: 02/10 barriers, 04/20 drops, 08/40 cliffs on the
+ * right/left, 80 a narrow place. That is a tunnel where there are cliffs, a bridge (0xB6) where there are none. */
+static void translate_sides(const u8 *img, int finish)
+{
+    u8 side = 0;
+    for (int u = 0; u < finish; u++) {
+        side ^= img[T_RECORDS + (img[T_STREAM + u] & 0x7F) * 4] & 0xFE;
+        tunnel[u] = side == 0xD6 || side == 0xBA;
+    }
+}
+
 void course_stage_begin(int stage)
 {
     keep_own();
@@ -451,6 +463,7 @@ void course_stage_begin(int stage)
             translate_shape(img, units);
             translate_objects(img, units);
             translate_width(img, units);
+            translate_sides(img, units);
             SDL_free(img);
             translated = true;
             return;
@@ -480,6 +493,12 @@ u8 course_object(u16 pos, u8 record_object)
     if (!translated) return record_object;
     int u = unit_of(pos);
     return u >= 0 && u < units ? object[u] : 0;
+}
+
+bool course_tunnel(u16 pos)
+{
+    int u = unit_of(pos);
+    return translated && u >= 0 && u < units && tunnel[u];
 }
 
 double course_width(u16 pos)

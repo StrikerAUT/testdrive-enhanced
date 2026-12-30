@@ -197,7 +197,8 @@ static double noise2(double x, double y, u32 seed)
 /* view state                                                                                       */
 
 /* wr: the right half of the road as a multiple of the left (1 = the usual road; Amiga wide roads up to 2) */
-typedef struct { double Z, X, Y, sx, sy, hw, wr; u8 obj, cnt; } Row;
+/* tun: the road unit in front of the row lies in a tunnel; light: how bright it is there, 1 = daylight */
+typedef struct { double Z, X, Y, sx, sy, hw, wr; u8 obj, cnt; bool tun; float light; } Row;
 
 static Row      rows[NROWS + 1];
 static int      nrows = NROWS;             /* rows in use: the Amiga projection reaches the haze in fewer */
@@ -388,6 +389,7 @@ static double width_of(u8 code) { return (0x140 + 0x40 * (code & 15)) / (double)
 
 /* The right half-width factor in force at unit p: the last width code at or before it (the simulation's). */
 static double width_at(u16 p) { return amiga_road_width(p); }
+static float light_at(u16 pos);              /* in a tunnel (below) */
 
 /* AMIGA projection (drive_scene.md §4.3, the road walker 0x1E314). On the Amiga each row is 1/0.910 times as deep
  * as the one before (row_scale_step, 0xE8F5), and the slope gathers pitch * (0.28 - scale / 4) per row, clamped by
@@ -451,6 +453,8 @@ static void walk_road_amiga(void)
         if (course_translated()) wr = width_at((u16)(base_pos + i - 1));
         else if (amiga.wide_roads && REC(b, 0) != 0xFF) wr = width_of(REC(b, 0));
         r->wr = wr;
+        r->tun = course_tunnel((u16)(base_pos + i - 1));
+        r->light = light_at((u16)(base_pos + i - 1));
         project(r);
         if (r->Z > AMIGA_ZMAX) {
             nrows = i;
@@ -502,6 +506,8 @@ static void walk_road(void)
         if (course_translated()) wr = width_at((u16)(base_pos + i - 1));
         else if (amiga.wide_roads && REC(b, 0) != 0xFF) wr = width_of(REC(b, 0));
         r->wr = wr;
+        r->tun = course_tunnel((u16)(base_pos + i - 1));
+        r->light = light_at((u16)(base_pos + i - 1));
         project(r);
     }
 }
@@ -552,7 +558,49 @@ static void put(int r, int x, u32 c, u8 m, float z)
 
 static u32 cliff_tab[ZLUT_N];              /* cliff colour per haze step */
 
-static bool row_full(int r) { return row_filled[r] >= RW; }
+/* The hole of the tunnel's portal: from outside, what is in the tunnel is seen through it only. NULL: no limit. */
+typedef struct { double x, y, hw, wr, px; } Hole;          /* the middle of the road there; px: 180 / Z */
+static _Thread_local const Hole *hole;
+
+#define TUN_H     60.0              /* the tunnel's height, road Y units (the driver's eye is 12 up) */
+#define TUN_BEND  36.0              /* above this its walls lean in, to TUN_TOP of their distance at the ceiling */
+#define TUN_TOP   0.72
+#define TUN_LAMPS 8                 /* a lamp every so many road units */
+#define TUN_FRAME 9.0               /* the concrete around the portal, road Y units */
+
+/* Its inside at screen row y, `more` units larger all round; false: above it */
+static bool hole_span(const Hole *h, double y, double more, double *x0, double *x1)
+{
+    double up = (h->y - y) / h->px, k = 1.0;
+    if (up > TUN_H + more) return false;
+    if (up > TUN_BEND + more * 0.6) k = 1.0 - (1.0 - TUN_TOP) * (up - TUN_BEND - more * 0.6) / (TUN_H - TUN_BEND + more * 0.4);
+    double m = more / ROAD_HW * h->hw;
+    *x0 = h->x - (1.25 * h->hw + m) * k;
+    *x1 = h->x + ((h->wr + 0.25) * h->hw + m) * k;
+    return true;
+}
+
+static u32 lit(u32 c, float light)
+{
+    if (light >= 1) return c;
+    u32 k = (u32)(light * 256);
+    return ((c >> 16 & 255) * k >> 8) << 16 | ((c >> 8 & 255) * k >> 8) << 8 | (c & 255) * k >> 8;
+}
+
+/* Daylight reaches some way in from both ends; inside there are the lamps. */
+static float light_at(u16 pos)
+{
+    if (!course_tunnel(pos)) return 1.0f;
+    int d = 1;
+    while (d < 20 && course_tunnel((u16)(pos - d)) && course_tunnel((u16)(pos + d))) d++;
+    int lamp = pos % TUN_LAMPS;
+    if (lamp > TUN_LAMPS / 2) lamp = TUN_LAMPS - lamp;
+    double l = 0.46 + 0.10 * (lamp == 0) + 0.05 * (lamp == 1) + 0.5 * exp(-d / 4.0);
+    return (float)(l > 1 ? 1 : l);
+}
+
+static bool row_full(int r)
+ { return row_filled[r] >= RW; }
 
 /* x range swept by an edge pair slanted by `lean` between scanlines r0 and r1 (for culling); the edges
  * may lie up to `slack` px further right */
@@ -567,6 +615,13 @@ static bool strip_offscreen(double ax, double ay, double bx, double by, double l
 
 static void span(int r, double x0, double x1, u32 c, u8 m, float z)
 {
+    if (hole) {
+        double h0, h1;
+        if (!hole_span(hole, row_y(r), 0, &h0, &h1)) return;
+        if (x0 < h0) x0 = h0;
+        if (x1 > h1) x1 = h1;
+        if (x0 >= x1) return;
+    }
     int a = ss_col(x0), b = ss_col(x1);
     if (a < 0) a = 0;
     if (b > RW) b = RW;
@@ -600,13 +655,19 @@ static void road_surface(const Row *a, const Row *b, u8 cnt, u32 cliff, int b0, 
         float zf = (float)z;
         double dw = hw * 0.03;
         if (dw < 0.5 / Q) dw = 0.5 / Q;
-        if (dash) span(r, cx - dw, cx + dw, road_hazed(C_DASH, z), 7, zf);
-        if (lane) span(r, cx + hw - dw, cx + hw + dw, road_hazed(C_DASH, z), 7, zf);
-        u32 road = road_hazed(alt ? C_ROAD_B : C_ROAD_A, z), shld = road_hazed(alt ? C_SHLD_B : C_SHLD_A, z);
+        u32 mark = road_hazed(C_DASH, z), road = road_hazed(alt ? C_ROAD_B : C_ROAD_A, z);
+        u32 shld = road_hazed(alt ? C_SHLD_B : C_SHLD_A, z);
+        if (b->tun) {                               /* the lamps' light, and no haze */
+            mark = lit(C_DASH, b->light + 0.2f);
+            road = lit(alt ? 0x34332F : 0x3C3B36, b->light);
+            shld = lit(alt ? C_SHLD_B : C_SHLD_A, b->light);
+        }
+        if (dash) span(r, cx - dw, cx + dw, mark, 7, zf);
+        if (lane) span(r, cx + hw - dw, cx + hw + dw, mark, 7, zf);
         span(r, cx - 1.25 * hw, cx - hw, shld, 1, zf);
         span(r, cx - hw, cx + hr, road, 0, zf);
         span(r, cx + hr, cx + hr + 0.25 * hw, shld, 1, zf);
-        if (!row_claimed[r]) {
+        if (!row_claimed[r] && !b->tun) {
             row_claimed[r] = true;
             span(r, cx + hr + 0.25 * hw, 1e6, hazed(cliff, z), 2, zf);
         }
@@ -728,6 +789,110 @@ static void left_side(const Row *a, const Row *b, int b0, int b1)
 }
 
 static u32 cliff_colour;
+
+/* ---- tunnels (../course.h: Test Drive II's stages have them) */
+
+typedef struct { double x, y, iz; } Corner;                /* on the screen; iz = 1 / Z, linear there on a plane */
+
+/* A flat piece with four corners in order, filled where nothing nearer is. */
+static void flat_piece(const Corner q[4], u32 c, int b0, int b1)
+{
+    double top = q[0].y, bot = q[0].y;
+    for (int i = 1; i < 4; i++) { if (q[i].y < top) top = q[i].y; if (q[i].y > bot) bot = q[i].y; }
+    if (top > WIN_Y1 || bot < WIN_Y0) return;
+    int r0 = ss_row(top), r1 = ss_row(bot);
+    if (r0 < b0) r0 = b0;
+    if (r1 > b1) r1 = b1;
+    for (int r = r0; r < r1; r++) {
+        if (row_full(r)) continue;
+        double y = row_y(r), xl = 1e9, xr = -1e9, zl = 0, zr = 0;
+        for (int i = 0; i < 4; i++) {
+            const Corner *a = &q[i], *b = &q[(i + 1) & 3];
+            if ((a->y <= y) == (b->y <= y)) continue;
+            double t = (y - a->y) / (b->y - a->y), x = a->x + (b->x - a->x) * t, iz = a->iz + (b->iz - a->iz) * t;
+            if (x < xl) { xl = x; zl = iz; }
+            if (x > xr) { xr = x; zr = iz; }
+        }
+        if (xl >= xr) continue;
+        if (hole) {
+            double h0, h1, w = xr - xl, z0 = zl, dz = (zr - zl) / w, x0 = xl;
+            if (!hole_span(hole, y, 0, &h0, &h1)) continue;
+            if (xl < h0) { xl = h0; zl = z0 + dz * (xl - x0); }
+            if (xr > h1) { xr = h1; zr = z0 + dz * (xr - x0); }
+            if (xl >= xr) continue;
+        }
+        int c0 = ss_col(xl), c1 = ss_col(xr);
+        if (c0 < 0) c0 = 0;
+        if (c1 > RW) c1 = RW;
+        const float *pz = zbuf + (size_t)r * RW;
+        double dz = (zr - zl) / ((xr - xl) * Q);
+        for (int x = c0; x < c1; x++)
+            if (pz[x] == Z_INF) put(r, x, c, 5, (float)(1.0 / (zl + dz * (x + 0.5 - xl * Q))));
+    }
+}
+
+/* Walls, leaning walls, ceiling and lamp between the rows a (near) and b (far). */
+static void tunnel_shell(const Row *a, const Row *b, u16 pos, int b0, int b1)
+{
+    static const struct { double k, up; } SHAPE[8] = {     /* once round, from the left wall's foot */
+        { -1, 0 }, { -1, 14 }, { -1, TUN_BEND }, { -TUN_TOP, TUN_H }, { TUN_TOP, TUN_H }, { 1, TUN_BEND }, { 1, 14 }, { 1, 0 },
+    };
+    static const u32 PAINT[7] = { 0x6E675A, 0xA79F8C, 0x857D6D, 0x6A6458, 0x857D6D, 0xA79F8C, 0x6E675A };
+    const Row *e[2] = { a, b };
+    Corner c[2][8];
+    for (int s = 0; s < 2; s++)
+        for (int i = 0; i < 8; i++) {
+            const Row *w = e[s];
+            c[s][i] = (Corner){ w->sx + SHAPE[i].k * (SHAPE[i].k < 0 ? 1.25 : w->wr + 0.25) * w->hw,
+                                w->sy - 180.0 * SHAPE[i].up / w->Z, 1.0 / w->Z };
+        }
+    if (pos % TUN_LAMPS == 0) {                            /* first: it hangs a little below the ceiling */
+        Corner q[4];
+        for (int i = 0; i < 4; i++) {
+            const Row *w = e[i >> 1];
+            q[i] = (Corner){ w->sx + ((i == 1 || i == 2) ? 0.16 : -0.16) * w->hw, w->sy - 180.0 * (TUN_H - 1) / w->Z, 1.0 / w->Z };
+        }
+        flat_piece(q, 0xFFE9B0, b0, b1);
+    }
+    float seam = pos & 1 ? 0.94f : 1.0f;                   /* the segments it is built of */
+    for (int i = 0; i < 7; i++) {
+        Corner q[4] = { c[0][i], c[0][i + 1], c[1][i + 1], c[1][i] };
+        flat_piece(q, lit(PAINT[i], b->light * seam), b0, b1);
+    }
+}
+
+/* The mountain the tunnel goes into, at row p: rock from the cliff on the right to a slope on the left, and the
+ * concrete around the opening, which stays free. */
+static void tunnel_portal(const Row *p, const Hole *h, int b0, int b1)
+{
+    float zf = (float)p->Z;
+    double left = p->sx - 3.4 * p->hw;
+    for (int r = b0; r < b1; r++) {
+        if (row_full(r)) continue;
+        double y = row_y(r), up = p->sy - y, x0, x1, f0, f1;
+        double edge = left + 0.8 * up + jag_at(cliff_jag[r], fabs(up));
+        double cliff = p->sx + (p->wr + 0.25) * p->hw + cliff_lean * up;
+        if (up > 0 && edge > cliff) edge = cliff;          /* above the slope only the cliff goes on */
+        bool open = up > 0 && hole_span(h, y, 0, &x0, &x1), frame = up > 0 && hole_span(h, y, TUN_FRAME, &f0, &f1);
+        u32 rock = cliff_tab[zlut_idx(p->Z)];
+        int c0 = ss_col(edge), c1 = RW;
+        if (c0 < 0) c0 = 0;
+        const float *pz = zbuf + (size_t)r * RW;
+        for (int c = c0; c < c1; c++) {
+            if (pz[c] != Z_INF) continue;
+            double x = (c + 0.5) / Q;
+            if (open && x >= x0 && x < x1) continue;
+            if (frame && x >= f0 && x < f1) {
+                put(r, c, hazed(0x9C968A, p->Z), 5, zf);
+                continue;
+            }
+            double n = noise2((x - p->sx) / p->hw * 5.0, up / p->hw * 9.0, 77);   /* strata, fixed to the rock */
+            put(r, c, blend(rock, 0x2A1A10, (float)(n > 0.55 ? (n - 0.55) * 0.5 : 0)), 2, zf);
+        }
+    }
+}
+
+static Hole hole_at(const Row *r) { return (Hole){ r->sx, r->sy, r->hw, r->wr, 180.0 / r->Z }; }
 
 /* AMIGA: the art of Pics/Road.Shp in the road palette (drive_scene.md §4.11), fetched at stage start. */
 #define ROAD_SHP "Pics/Road.Shp"
@@ -950,12 +1115,38 @@ static void draw_road(int b0, int b1)
         cliff_face(&near, &rows[0], true, b0, b1);
         left_side(&near, &rows[0], b0, b1);
     }
+    Hole h;
+    bool in = rows[1].tun;
+    if (in) {                                  /* the part of the tunnel beside the car */
+        Row near = rows[0];
+        near.Z = 3;
+        near.sx = 120.0 + 150.0 * near.X / near.Z;
+        near.sy = EYE_ROW - 180.0 * near.Y / near.Z;
+        near.hw = 10125.0 / near.Z;
+        Row here = rows[0];
+        here.light = rows[1].light;
+        tunnel_shell(&near, &here, base_pos, b0, b1);
+    }
     for (int i = 0; i < nrows; i++) {
         const Row *a = &rows[i], *b = &rows[i + 1];
+        if (b->tun) {
+            if (!in) {
+                h = hole_at(a);
+                tunnel_portal(a, &h, b0, b1);
+                hole = &h;
+            }
+            in = true;
+            road_surface(a, b, b->cnt, cliff_colour, b0, b1);
+            tunnel_shell(a, b, (u16)(base_pos + i), b0, b1);
+            continue;
+        }
+        in = false;
+        hole = NULL;
         road_surface(a, b, b->cnt, cliff_colour, b0, b1);
         cliff_face(a, b, i == 0, b0, b1);
         left_side(a, b, b0, b1);
     }
+    hole = NULL;
 }
 
 /* ------------------------------------------------------------------------------------------------ */
@@ -1312,11 +1503,13 @@ typedef struct {
     Lut lut[16];
     u32 pal[8];
     double haze_z;                         /* the depth its haze is taken from */
+    float light;
 } Item;
 
 #define MAX_ITEMS 768
 static Item items[MAX_ITEMS];
 static int nitems;
+static float item_light = 1;               /* of the next items: in a tunnel they are darker */
 
 static Item *add_item(u16 handle_addr, int op, int prio, int sub, bool raw, double x, double y, double k,
                       double z, float alpha)
@@ -1325,9 +1518,9 @@ static Item *add_item(u16 handle_addr, int op, int prio, int sub, bool raw, doub
     const Spr *spr = spr_get(far_rd(DGROUP, handle_addr));   /* decoded here, not on the worker threads */
     if (!spr) return NULL;
     Item *it = &items[nitems];
-    *it = (Item){ spr, NULL, op, prio, sub, nitems, raw, x, y, k, z, alpha, -1, 0, { { 0 } }, { 0 }, z };
+    *it = (Item){ spr, NULL, op, prio, sub, nitems, raw, x, y, k, z, alpha, -1, 0, { { 0 } }, { 0 }, z, item_light };
     make_lut(spr, op, it->lut);
-    for (int m = 0; m < 8; m++) it->pal[m] = hazed(gfx_palette_rgb((u8)(m | 8)), z);
+    for (int m = 0; m < 8; m++) it->pal[m] = lit(hazed(gfx_palette_rgb((u8)(m | 8)), z), item_light);
     nitems++;
     return it;
 }
@@ -1340,7 +1533,7 @@ static Item *add_image(const AmigaImage *img, int prio, int sub, double x, doubl
     const AmImg *a = amimg_get(img);                         /* built here, not on the worker threads */
     if (!a) return NULL;
     Item *it = &items[nitems];
-    *it = (Item){ NULL, a, OP_OR, prio, sub, nitems, false, x, y, k, z, 1.0f, -1, clip, { { 0 } }, { 0 }, z };
+    *it = (Item){ NULL, a, OP_OR, prio, sub, nitems, false, x, y, k, z, 1.0f, -1, clip, { { 0 } }, { 0 }, z, item_light };
     nitems++;
     return it;
 }
@@ -1383,7 +1576,7 @@ static void draw_image(const Item *it, int b0, int b1)
             u32 rgb = al == 255 ? v & 0xFFFFFF
                                 : (u32)((v >> 16 & 255) * 255 / al) << 16 | (u32)((v >> 8 & 255) * 255 / al) << 8
                                   | (u32)((v & 255) * 255 / al);
-            rgb = blend(rgb, hazec, hz);
+            rgb = lit(blend(rgb, hazec, hz), it->light);
             col[p] = al == 255 && it->alpha >= 1.0f ? rgb : blend(col[p], rgb, al / 255.0f * it->alpha);
             mat[p] = 7;
         }
@@ -1560,15 +1753,24 @@ static void amiga_row_objects(const Row *r)
 
 static void plan_graffiti(uint64_t now);
 
+/* A little brighter than the walls: they have lights of their own. */
+static float object_light(u16 pos)
+{
+    float l = light_at(pos) + 0.2f;
+    return l > 1 ? 1 : l;
+}
+
 static void collect_objects(void)
 {
     nitems = 0;
+    item_light = 1;
     uint64_t now = host_time_ns();
     plan_graffiti(now);
 
     /* rows: poles, signs, roadside pieces */
     for (int i = 1; i < nrows; i++) {
         const Row *r = &rows[i];
+        if (r->tun) continue;                                    /* nothing stands in a tunnel */
         double W = r->hw * 4.0;
         int idx = small_idx(W);
         double k = small_k(W, idx);
@@ -1622,6 +1824,7 @@ static void collect_objects(void)
         double Xl = X + (j < 5 ? -ROAD_HW / 2 : ROAD_HW * (lane_wr(t) - 0.5));
         u8 ts = traffic_scale(Z);
         u16 e = (u16)(ts + DSW((u16)(si + 6)));
+        item_light = object_light(pos);
         double k = traffic_k(Z, ts);
         float alpha = fade_alpha(j, pos, t, now);
         double x = screen_x(Xl, Z), y = screen_y(Y, Z);
@@ -1648,6 +1851,7 @@ static void collect_objects(void)
                    + track_ahead(&trk_cop) - view_ahead;
         double X, Y, Z;
         if (t >= 0.4 && sample_road(t, &X, &Y, &Z)) {
+            item_light = object_light(DSW(DS_r_cop_pos));
             double Xc = X + ROAD_HW / 2 - DSS(DS_r_cop_lane) * ROAD_HW / 16.0;
             u8 ts = traffic_scale(Z);
             u16 e = (u16)(0x132B + ts);
@@ -1680,6 +1884,7 @@ static void collect_objects(void)
     if (hp != 0 && hr >= 1 && hr < nrows) {
         double X, Y, Z;
         if (sample_road(hr - frac, &X, &Y, &Z)) {
+            item_light = object_light(hp);
             u16 w6 = DSW((u16)(DS_r_hazard_slot + 6));
             double Xh = X + (ROAD_HW / 4.0) * (0.5 + (w6 >> 8));       /* lane quarters right of centre */
             double W = 10125.0 * 4.0 / Z;
@@ -2806,7 +3011,8 @@ void enh_crash_sequence(void)
 {
     /* What happened (sim.c): the engine revved too high, the car left the road on the left, where it goes down,
      * or it hit something: another car, the police or the rock face. */
-    bool blown = DSW(DS_rpm) > sim_rpm_limit(), down = !blown && DSS(DS_car_x) > 0x264;
+    bool blown = DSW(DS_rpm) > sim_rpm_limit(), down = !blown && DSS(DS_car_x) > 0x264
+                                                      && !course_tunnel(DSW(DS_road_pos));   /* there it is a wall */
     crash_clear();
     if (down) fall_down();
     int fr = host_frame_rate();

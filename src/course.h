@@ -33,6 +33,7 @@ u16  course_score_factor(int stage);
  * used in many places. Both are asked for by the road unit, a DS offset. */
 bool course_translated(void);              /* a stage of Test Drive II is loaded */
 u8   course_object(u16 pos, u8 record_object);
+bool course_tunnel(u16 pos);               /* the unit lies in a tunnel */
 double course_width(u16 pos);              /* the right half of the road, 1.0 = the usual width */
 /* The high-score file of the course: `base` for the mountain road, else with an ending of its own. */
 const char *course_file(const char *base);

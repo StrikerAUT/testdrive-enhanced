@@ -4,6 +4,7 @@
 #include "scene.h"
 #include "sim_amiga.h"
 #include "../amiga_opts.h"
+#include "../course.h"
 #include "../enhanced/enhanced.h"
 
 /* ------------------------------------------------------------------------------------------------
@@ -80,6 +81,10 @@ static void fill_road_scanlines(bool mirror)
     const u16 s_r  = mirror ? DS_span_r_mirror  : DS_span_r;
     const u16 s_or = mirror ? DS_span_or_mirror : DS_span_or;
 
+    /* ENH: in a tunnel the mirror shows neither rock nor valley beside the road; plane 3 leaves it dark */
+    const bool dark = mirror && course_tunnel((u16)(DSW(DS_road_pos) - 4));
+    const u16 rock = scene_cur_plane(dark ? 3 : 1), valley = scene_cur_plane(dark ? 3 : 2);
+
     DSB(min_ol_sy) = (u8)(DSB(min_ol_sy) << 1);            /* byte doubling in place (quirk) */
     u16 si = (u16)(DSW(mirror ? DS_top_sy_mirror : DS_top_sy) << 1);
     do {
@@ -94,10 +99,10 @@ static void fill_road_scanlines(bool mirror)
             p.di = (u16)(p.di + 0x1E);
             p.dx = 0x1E;
         }
-        p.es = scene_cur_plane(2);
+        p.es = valley;
         if ((s16)si > (s16)DSW(min_ol_sy) && (s16)DSW(min_ol) < (s16)DSW((u16)(s_ol + si))) {
             if (fill_span_to(&p, DSW(min_ol), mirror)) goto next;
-            p.es = scene_cur_plane(1);
+            p.es = rock;
         }
         if (fill_span_to(&p, DSW((u16)(s_ol + si)), mirror)) goto next;
         p.es = scene_cur_plane(0);
@@ -113,7 +118,7 @@ static void fill_road_scanlines(bool mirror)
         }
         p.es = scene_cur_plane(0);
         if (fill_span_to(&p, DSW((u16)(s_or + si)), mirror)) goto next;
-        p.es = scene_cur_plane(1);
+        p.es = rock;
         fill_span_to(&p, 0x140, mirror);
     next:
         si = (u16)(si + 2);
@@ -177,6 +182,7 @@ void draw_mirror_background(void)
     u16 si = 0x1B;
     u16 bp = (u16)((si << 1) + DSW(DS_road_buf_rowtab));
     DSW(DS_crest_sy) = (u16)(DSW(DS_top_sy_mirror) + si);
+    if (course_tunnel((u16)(DSW(DS_road_pos) - 4))) return;   /* ENH: neither sky nor rock, it stays dark */
     u16 ax = (u16)((s16)(u16)(DSW(DS_cut_x_mirror) + 0x10) >> 3);
     u16 dx = 0x0A;
     bool gt = (s32)(s16)ax - 0x1E > 0;                    /* sub ax,1Eh ; jg */
@@ -597,7 +603,8 @@ void draw_road_mirror(void)
         /* mirror horizon cliff */
         {
             u16 ax = DSW(DS_cut_x_mirror);
-            if (!((s16)ax < 0xF0) && (s16)ax < 0x140 && bp == DSW(DS_cut_row_mirror)) {
+            if (!course_tunnel((u16)(DSW(DS_road_pos) - 4)) &&
+                !((s16)ax < 0xF0) && (s16)ax < 0x140 && bp == DSW(DS_cut_row_mirror)) {
                 u16 d = DSW(DS_cut_sy_mirror);
                 if (!((s16)d < 0xF)) d = 0xF;
                 d = (u16)(d + 0x1B);
