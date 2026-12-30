@@ -5,6 +5,7 @@
 #include "flow.h"
 #include "../defaults.h"
 #include "../host.h"
+#include "../course.h"
 #include "../xj220.h"
 #include "../platform/gfx.h"
 #include "../platform/input.h"
@@ -41,7 +42,7 @@ void scores_load(char *names, s32 *scores, char *cars)
     memset(line1, 0, sizeof line1);
     memset(line2, 0, sizeof line2);
 
-    if (!flow_text_open(&f, DSTR(0x2BE))) {              /* "SCORES", "r" */
+    if (!flow_text_open(&f, course_file(DSTR(0x2BE)))) {              /* "SCORES", "r" */
         /* PORT: the original calls fatal("SCORE file open error"); the port starts from the padded
          * default table below (the file is created by scores_save when a score qualifies). */
     } else {
@@ -103,10 +104,10 @@ void scores_enter_name(s32 score, int car, char *names, s32 *scores, char *cars)
 /* 0x162E scores_save — game_flow.md §4 (verified) */
 void scores_save(char *names, s32 *scores, char *cars)
 {
-    char *path = host_game_path(DSTR(0x33F), true);        /* ENH: the first table is kept, for --reset-scores */
+    char *path = host_game_path(course_file(DSTR(0x33F)), true);        /* ENH: the first table is kept, for --reset-scores */
     if (path) keep_default(path);
     host_free(path);
-    FILE *f = flow_fopen_game(DSTR(0x33F), true, "wb");    /* "SCORES", "w" */
+    FILE *f = flow_fopen_game(course_file(DSTR(0x33F)), true, "wb");    /* "SCORES", "w" */
     if (!f) fatal("%s", DSTR(0x362));                     /* "SCORE file save error" */
     for (int i = 0; i < 8; i++) {
         char line[80];

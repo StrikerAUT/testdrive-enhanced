@@ -9,6 +9,7 @@
 #include "flow.h"
 #include "sim_amiga.h"
 #include "../amiga_opts.h"
+#include "../course.h"
 #include "../xj220.h"
 #include "../platform/timer.h"
 #include "../platform/input.h"
@@ -616,7 +617,7 @@ static Label sim_advance_unit(Reg *r)
     r->ax = (u16)(DSB(r->si) << 8);
     r->ax = (u16)((s16)r->ax >> 2);
     DSW(DS_road_curve) = r->ax;
-    r->cx = setlo(r->cx, DSB(r->si + 2));
+    r->cx = setlo(r->cx, course_object(r->bx, DSB(r->si + 2)));   /* ENH */
     if ((s8)LO(r->cx) < 0x10) {
         int t = (s8)LO(r->cx) - 5;
         r->cx = setlo(r->cx, (u8)t);
@@ -640,7 +641,7 @@ static Label sim_advance_unit(Reg *r)
     r->ax = (u16)(s16)(s8)LO(r->ax);
     r->ax = (u16)(r->ax << 2);
     r->si = (u16)(DS_road_record_curve + r->ax);
-    r->ax = setlo(r->ax, DSB(r->si + 2));
+    r->ax = setlo(r->ax, course_object(r->bx, DSB(r->si + 2)));   /* ENH */
     if (LO(r->ax) != 0) return L_SPAWN;
     return L_UNIT_NEXT;
 }

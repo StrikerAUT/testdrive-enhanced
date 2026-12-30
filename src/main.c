@@ -2,7 +2,7 @@
  *
  * usage: testdrive-enhanced [--game-dir DIR] [--scale N] [--fullscreen] [--res-scale N] [--frame-rate FPS]
  *                           [--sprite-detail max|auto] [--bios-keys] [--keys NAME=CODE,...]
- *                           [--amiga LIST] [--amiga-disk PATH] [--reset-scores] [--check]
+ *                           [--amiga LIST] [--amiga-disk PATH] [--td2-dir DIR] [--reset-scores] [--check]
  *   --res-scale  output resolution as a multiple of 320x200 (default 4, 1..8)
  *   --frame-rate drawing rate while driving (default 60; 0 = as fast as possible)
  *   --sprite-detail max (default): the most detailed sprite of every car and object at every distance;
@@ -15,6 +15,8 @@
  *   --amiga     Amiga features, "all" or a list (amiga_opts.h)
  *   --amiga-disk the Amiga disk image (.adf), a folder holding it, or a folder with its files (default
  *               "Game Amiga"); needed by --amiga
+ *   --td2-dir   folder with the files of Test Drive II (PC), for its courses (default "Game TD2"
+ *               beside the program or in the working directory)
  *   --game-dir  folder with the original game files (default: "Game" next to the working directory)
  *   --scale     initial window scale (default 3)
  *   --fullscreen start in full screen (Alt+Enter switches)
@@ -31,6 +33,7 @@
 
 #include "amiga/abridge.h"
 #include "amiga_opts.h"
+#include "course.h"
 #include "defaults.h"
 #include "host.h"
 #include "keybind.h"
@@ -48,7 +51,7 @@ static int usage(const char *prog)
             "usage: %s [--game-dir DIR] [--scale N] [--fullscreen] [--res-scale N] [--frame-rate FPS]\n"
             "          [--sprite-detail max|auto] [--bios-keys] [--no-siren] [--no-rumble] [--keys NAME=CODE,...]\n"
             "          [--amiga all|intro,menu,dashboards,music,engine,projection,sky,cliffs,traffic,vehicles,cops,wide-roads,signs]\n"
-            "          [--amiga-disk PATH] [--reset-scores] [--check]\n", prog);
+            "          [--amiga-disk PATH] [--td2-dir DIR] [--reset-scores] [--check]\n", prog);
     return 2;
 }
 
@@ -97,6 +100,7 @@ int main(int argc, char **argv)
             i++;
         }
         else if (!strcmp(a, "--amiga-disk") && v) { amiga_disk = v; i++; }
+        else if (!strcmp(a, "--td2-dir") && v) { course_td2_dir = v; i++; }
         else return usage(argv[0]);
     }
 

@@ -1,0 +1,430 @@
+/* The courses, and the stages of Test Drive II translated for this engine: see course.h.
+ *
+ * Both games build a road the same way: a stream of one byte per road unit that picks one of up to 128 records {flag,
+ * curve, pitch, object}. A stage file of Test Drive II is packed (unpack below) and holds, among other things:
+ *   0x014 128 records     0x3A3 u16 length, u16 finish     0x3A9 / 0x539 50 oncoming cars / cars going our way
+ *   0x6E7 the stream, bit 7: the road is wide              {u16 type, u16 place in 1/1000 of the length, u16, s16}
+ * Its curves are this game's, its pitch is 8 times as fine, and its object codes are its own. */
+#include "course.h"
+
+#include <SDL3/SDL.h>
+#include <math.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "mem.h"
+#include "symbols.h"
+
+#define DS_RECORDS    0x2B70
+#define DS_ROADS_END  0x6361                               /* the five start pointers follow the roads */
+#define DS_TD2_ROAD   (DS_RECORDS + 128 * 4)               /* a translated stage: all 128 records, then the road */
+#define PREFIX        0x2D                                 /* units behind the car at the start */
+#define MAX_UNITS     6000
+
+#define T_RECORDS     0x014
+#define T_LENGTH      0x3A3
+#define T_FINISH      0x3A5
+#define T_ONCOMING    0x3A9
+#define T_SAMEDIR     0x539
+#define T_STREAM      0x6E7
+#define T_IMAGE       0x1E5E                               /* the size of an unpacked stage at most */
+
+const char *course_td2_dir;
+
+/* North Germany exists as an Amiga disk only. It is made of stages of the other sceneries, which the PC has. */
+static const struct { const char *name, *title, *ending; int stages; const char *file[7]; } COURSE[COURSES] = {
+    { "MOUNTAIN ROAD",  "Test Drive - The Original Mountain Road", "", 5, { 0 } },
+    { "MASTER SCENERY", "Test Drive II - Master Scenery", ".MS", 6, { "TDS20", "TDS21", "TDS22", "TDS23", "TDS24", "TDS25" } },
+    { "CALIFORNIA",     "Test Drive II - California Challenge", ".CC", 7,
+      { "CCC0", "CCC1", "CCC2", "CCC3", "CCC4", "CCC5", "CCC6" } },
+    { "EUROPE",         "Test Drive II - European Challenge", ".EC", 6, { "EC_0", "EC_1", "EC_2", "EC_3", "EC_4", "EC_5" } },
+    { "NORTH GERMANY",  "Test Drive II - North Germany Challenge", ".NG", 7,
+      { "CCC6", "TDS22", "EC_3", "CCC2", "TDS24", "EC_5", "EC_1" } },
+};
+
+static int selected;
+static bool translated;
+static u8 own_road[DS_ROADS_END - DS_RECORDS];             /* the mountain road's records and roads */
+static bool own_kept;
+static int units;                                          /* of the translated stage */
+static u8 object[MAX_UNITS];
+static float width[MAX_UNITS];
+
+/* ---- the files */
+
+static u16 rd(const u8 *p) { return (u16)(p[0] | p[1] << 8); }
+static u32 rd24(const u8 *p) { return (u32)(p[0] | p[1] << 8 | p[2] << 16); }
+
+/* Canonical Huffman codes, bits from the lowest up. */
+static bool unpack_huffman(const u8 *in, size_t n, u8 *out, size_t size)
+{
+    if (n < 5) return false;
+    int levels = in[4] & 0x7F, nsym = 0;
+    bool delta = in[4] & 0x80;
+    size_t p = 5;
+    if (levels > 16 || p + (size_t)levels > n) return false;
+    const u8 *count = in + p;
+    p += (size_t)levels;
+    for (int l = 0; l < levels; l++) nsym += count[l];
+    if (nsym > 256 || p + (size_t)nsym > n) return false;
+    const u8 *symbol = in + p;
+    size_t bit = (p + (size_t)nsym) * 8, end = n * 8;
+    u8 acc = 0;
+    for (size_t o = 0; o < size; o++) {
+        int code = 0, first = 0, index = 0, l = 0;
+        for (;; l++) {
+            if (l == levels || bit >= end) return false;
+            code |= in[bit >> 3] >> (bit & 7) & 1;
+            bit++;
+            if (code - first < count[l]) break;
+            index += count[l];
+            first = (first + count[l]) << 1;
+            code <<= 1;
+        }
+        u8 v = symbol[index + code - first];
+        out[o] = delta ? (acc = (u8)(acc + v)) : v;
+    }
+    return true;
+}
+
+/* Runs, and before them (unless bit 7 of the number of escapes is set) repeated sequences between two escapes. */
+static bool unpack_runs(const u8 *in, size_t n, u8 *out, size_t size)
+{
+    if (n < 9) return false;
+    size_t len = rd24(in + 4), nesc = in[8] & 0x7F, p = 9 + nesc;
+    if (nesc < 1 || p > n) return false;
+    const u8 *esc = in + 9, *data = in + p;
+    if (len > n - p) len = n - p;
+    u8 *plain = NULL;
+    if (!(in[8] & 0x80)) {
+        if (nesc < 2) return false;
+        size_t cap = 0x20000, o = 0;
+        plain = SDL_malloc(cap);
+        for (size_t i = 0; plain && i < len; ) {
+            u8 b = data[i++];
+            if (b != esc[1]) {
+                if (o < cap) plain[o++] = b;
+                continue;
+            }
+            size_t start = i;
+            while (i < len && data[i] != esc[1]) i++;
+            if (i + 1 >= len) break;
+            for (int r = data[i + 1]; r > 0; r--)
+                for (size_t k = start; k < i && o < cap; k++) plain[o++] = data[k];
+            i += 2;
+        }
+        if (!plain) return false;
+        data = plain;
+        len = o;
+    }
+    u8 lookup[256] = { 0 };
+    for (size_t i = 0; i < nesc; i++) lookup[esc[i]] = (u8)(i + 1);
+    size_t o = 0;
+    for (size_t i = 0; i < len && o < size; ) {
+        u8 b = data[i++], code = lookup[b];
+        size_t run = 1;
+        if (code == 1) {
+            if (i + 2 > len) break;
+            run = data[i++];
+            b = data[i++];
+        } else if (code == 3) {
+            if (i + 3 > len) break;
+            run = rd(data + i);
+            b = data[i + 2];
+            i += 3;
+        } else if (code) {
+            if (i >= len) break;
+            run = (size_t)code - 1;
+            b = data[i++];
+        }
+        while (run-- && o < size) out[o++] = b;
+    }
+    SDL_free(plain);
+    return o == size;
+}
+
+/* The unpacked file (SDL_free it), or NULL. */
+static u8 *unpack(const u8 *raw, size_t n, size_t *size)
+{
+    int passes = 1;
+    if (n < 5) return NULL;
+    if (raw[0] & 0x80) {
+        passes = raw[0] & 0x7F;
+        raw += 4;
+        n -= 4;
+    }
+    u8 *data = NULL;
+    for (int i = 0; i < passes; i++) {
+        size_t want = n < 5 ? 0 : rd24(raw + 1);
+        u8 *next = want && want < 0x20000 ? SDL_malloc(want) : NULL;
+        bool ok = next && (raw[0] == 2 ? unpack_huffman(raw, n, next, want) : raw[0] == 1 && unpack_runs(raw, n, next, want));
+        SDL_free(data);
+        if (!ok) {
+            SDL_free(next);
+            return NULL;
+        }
+        raw = data = next;
+        n = want;
+    }
+    *size = n;
+    return data;
+}
+
+static u8 *load_from(const char *dir, const char *sub, const char *stage, size_t *n)
+{
+    u8 *raw = NULL;
+    char *path = NULL;
+    if (SDL_asprintf(&path, "%s%s/%s.DAT", dir, sub, stage) < 0) return NULL;
+    raw = SDL_LoadFile(path, n);
+    if (!raw) {                                            /* a folder that minds the case */
+        char *name = path + SDL_strlen(path) - SDL_strlen(stage) - 4;
+        SDL_strlwr(name);
+        raw = SDL_LoadFile(path, n);
+    }
+    SDL_free(path);
+    return raw;
+}
+
+/* The image of a stage, at least up to the end of its stream; NULL if it is not there or not sound. */
+static u8 *load_stage(const char *stage)
+{
+    size_t n = 0, size = 0;
+    const char *base = SDL_GetBasePath();
+    u8 *raw = course_td2_dir ? load_from(course_td2_dir, "", stage, &n) : NULL;
+    if (!raw && !course_td2_dir) raw = load_from(base ? base : "", "Game TD2", stage, &n);
+    if (!raw && !course_td2_dir) raw = load_from("", "Game TD2", stage, &n);
+    u8 *img = raw ? unpack(raw, n, &size) : NULL;
+    SDL_free(raw);
+    if (!img) return NULL;
+    int length = size > T_STREAM ? rd(img + T_LENGTH) : 0, finish = size > T_STREAM ? rd(img + T_FINISH) : 0;
+    if (size > T_IMAGE + 0x1000 || finish < 200 || finish > length || length > MAX_UNITS - PREFIX
+        || T_STREAM + (size_t)length > size || DS_TD2_ROAD + 2 + PREFIX + finish >= DS_ROADS_END) {
+        SDL_free(img);
+        return NULL;
+    }
+    return img;
+}
+
+/* ---- the list */
+
+const char *course_name(int c) { return COURSE[c].name; }
+const char *course_title(int c) { return COURSE[c].title; }
+
+static void keep_own(void)
+{
+    if (own_kept) return;
+    memcpy(own_road, mp(DGROUP, DS_RECORDS), sizeof own_road);
+    own_kept = true;
+}
+
+static int own_units(int stage)
+{
+    keep_own();
+    u16 p = DSW((u16)(DS_ROADS_END + stage * 2)), q = p;
+    while (q < DS_ROADS_END && own_road[q - DS_RECORDS] != 0xFF) q++;
+    return q - p - PREFIX;
+}
+
+/* Looked up once: 0 not there, else the length in units. */
+int course_length(int c)
+{
+    static int known[COURSES];
+    if (known[c]) return known[c] > 0 ? known[c] : 0;
+    int sum = 0;
+    for (int s = 0; s < COURSE[c].stages; s++) {
+        if (c == COURSE_MOUNTAIN) {
+            sum += own_units(s);
+            continue;
+        }
+        u8 *img = load_stage(COURSE[c].file[s]);
+        if (!img) {
+            known[c] = -1;
+            return 0;
+        }
+        sum += rd(img + T_FINISH);
+        SDL_free(img);
+    }
+    known[c] = sum;
+    return sum;
+}
+
+bool course_available(int c) { return c >= 0 && c < COURSES && course_length(c) > 0; }
+
+int course_outline(int c, float *x, float *y, u8 *stage, int max)
+{
+    int total = course_length(c), n = 0, u = 0;
+    double head = 0, px = 0, py = 0;
+    if (!total || max < 2) return 0;
+    keep_own();
+    int step = total / (max - 1) + 1;
+    for (int s = 0; s < COURSE[c].stages; s++) {
+        u8 *img = c == COURSE_MOUNTAIN ? NULL : load_stage(COURSE[c].file[s]);
+        if (c != COURSE_MOUNTAIN && !img) return 0;
+        const u8 *rec = img ? img + T_RECORDS : own_road;
+        const u8 *road = img ? img + T_STREAM : own_road + DSW((u16)(DS_ROADS_END + s * 2)) + PREFIX - DS_RECORDS;
+        int len = img ? rd(img + T_FINISH) : own_units(s);
+        for (int i = 0; i < len; i++, u++) {
+            if (u % step == 0 && n < max) {
+                x[n] = (float)px;
+                y[n] = (float)py;
+                stage[n++] = (u8)s;
+            }
+            head += (s8)rec[(road[i] & 0x7F) * 4 + 1] / 16.0 * SDL_PI_D / 180.0;    /* gentler than the road: a map */
+            px += sin(head);
+            py -= cos(head);
+        }
+        SDL_free(img);
+    }
+    return n;
+}
+
+void course_select(int c) { selected = course_available(c) ? c : COURSE_MOUNTAIN; }
+int  course_selected(void) { return selected; }
+int  course_stage_count(void) { return COURSE[selected].stages; }
+bool course_is_last(int stage) { return stage == COURSE[selected].stages - 1; }
+
+const char *course_file(const char *base)
+{
+    static char name[64];
+    SDL_snprintf(name, sizeof name, "%s%s", base, COURSE[selected].ending);
+    return name;
+}
+
+/* ---- a stage */
+
+/* The first free unit from u on, or -1. The first units are left empty: the game reads them behind the look-ahead. */
+static int free_unit(int u, int end)
+{
+    for (u = u < 60 ? 60 : u; u < end; u++)
+        if (!object[u]) return u;
+    return -1;
+}
+
+static void place(int u, int end, u8 code)
+{
+    u = free_unit(u, end);
+    if (u >= 0) object[u] = code;
+}
+
+/* Test Drive II's objects as this game's: signs stand on the right (bit 7: the left), things lie in one of four
+ * strips of the right lane (bits 6, 7). */
+static void translate_objects(const u8 *img, int finish)
+{
+    static const u8 SIGN[8] = { 0, 8, 5, 6, 7, 2, 3, 4 };  /* station, 30, 55, 65 mph, right, left, winding */
+    memset(object, 0, sizeof object);
+    for (int u = 0; u < finish; u++) {                     /* the signs first: their places matter most */
+        u8 o = img[T_RECORDS + (img[T_STREAM + u] & 0x7F) * 4 + 3];
+        if (o < 1 || o > 7) continue;
+        place(u, finish, SIGN[o]);
+        if (o >= 2 && o <= 4) place(u + 1, finish, SIGN[o] | 0x80);     /* the limits stand on both sides */
+    }
+    for (int u = 0; u < finish - 100; u++) {
+        u8 o = img[T_RECORDS + (img[T_STREAM + u] & 0x7F) * 4 + 3];
+        if (o == 0x15 || o == 0x16) place(u, finish, 1);   /* police, a road block: a radar trap */
+        /* rocks, oil, gravel, holes; those of the left lane (odd) would lie where this game has none */
+        if (o >= 0x0D && o <= 0x14 && !(o & 1)) place(u, finish, (u8)(0x20 | (o - 0x0D) / 2 | (u * 7 & 3) << 6));
+    }
+    for (int way = 0; way < 2; way++) {
+        const u8 *car = img + (way ? T_SAMEDIR : T_ONCOMING);
+        int length = rd(img + T_LENGTH);
+        for (int i = 0; i < 50 && car[0]; i++, car += 8) {
+            int u = rd(car + 2) * length / 1000;
+            if (u < finish - 100) place(u, finish - 60, (u8)((way ? 0x18 : 0x10) + (i * 3 + u) % 5));
+        }
+    }
+}
+
+/* The road's shape: the pitch in eighths, what is left over carried on to the next unit, so that every hill ends as high
+ * as it should. That takes records of its own. */
+static void translate_shape(const u8 *img, int finish)
+{
+    u8 *rec = mp(DGROUP, DS_RECORDS), *road = mp(DGROUP, (u16)(DS_TD2_ROAD + 1));
+    int n = 1, rest = 0;
+    memset(rec, 0, 128 * 4);
+    rec[0] = 0xFF;                                         /* the width is course_width's */
+    mp(DGROUP, DS_TD2_ROAD)[0] = 0xFF;                     /* as between two roads */
+    memset(road, 0, PREFIX);
+    for (int u = 0; u < finish; u++) {
+        const u8 *r = img + T_RECORDS + (img[T_STREAM + u] & 0x7F) * 4;
+        s8 curve = (s8)r[1];
+        rest += (s8)r[2];
+        int pitch = rest >= 0 ? (rest + 4) / 8 : -((4 - rest) / 8), best = 0, off = 1000;
+        for (int k = 0; k < n && off; k++) {
+            int d = abs((s8)rec[k * 4 + 1] - curve) * 16 + abs((s8)rec[k * 4 + 2] - pitch);
+            if (d < off) {
+                off = d;
+                best = k;
+            }
+        }
+        if (off && n < 128) {
+            best = n++;
+            rec[best * 4] = 0xFF;
+            rec[best * 4 + 1] = (u8)curve;
+            rec[best * 4 + 2] = (u8)pitch;
+        }
+        rest -= (s8)rec[best * 4 + 2] * 8;
+        road[PREFIX + u] = (u8)best;
+    }
+    road[PREFIX + finish] = 0xFF;                          /* the station: the car pulls in */
+}
+
+static void translate_width(const u8 *img, int finish)
+{
+    double w = 1.0;
+    for (int u = 0; u < finish; u++) {
+        double want = img[T_STREAM + u] & 0x80 ? 1.5 : 1.0, step = 1 / 16.0;
+        w += want > w + step ? step : want < w - step ? -step : want - w;
+        width[u] = (float)w;
+    }
+    /* it narrows before the place where it has to be narrow, not after it */
+    for (int u = finish - 2; u >= 0; u--)
+        if (width[u] > width[u + 1] + 1 / 16.0f) width[u] = width[u + 1] + 1 / 16.0f;
+}
+
+void course_stage_begin(int stage)
+{
+    keep_own();
+    translated = false;
+    if (selected != COURSE_MOUNTAIN) {
+        u8 *img = load_stage(COURSE[selected].file[stage]);
+        if (img) {
+            units = rd(img + T_FINISH);
+            translate_shape(img, units);
+            translate_objects(img, units);
+            translate_width(img, units);
+            SDL_free(img);
+            translated = true;
+            return;
+        }
+        selected = COURSE_MOUNTAIN;                        /* the file went away since the menu */
+    }
+    memcpy(mp(DGROUP, DS_RECORDS), own_road, sizeof own_road);
+}
+
+bool course_translated(void) { return translated; }
+
+u16 course_road_start(int stage) { return translated ? DS_TD2_ROAD + 1 : DSW((u16)(DS_ROADS_END + stage * 2)); }
+
+/* The mountain road gives 46 seconds for 1000 units on every stage. */
+u16 course_par_time(int stage)
+{
+    return translated ? (u16)(units * 46 / 1000) : DSW((u16)(DS_STAGE_PAR_TIME + stage * 2));
+}
+
+u16 course_time_limit(int stage) { return DSW((u16)(DS_STAGE_CONST_B + (stage > 4 ? 4 : stage) * 2)); }
+u16 course_score_factor(int stage) { return DSW((u16)(DS_STAGE_SCORE_FACTOR + (stage > 4 ? 4 : stage) * 2)); }
+
+static int unit_of(u16 pos) { return (int)pos - (DS_TD2_ROAD + 1 + PREFIX); }
+
+u8 course_object(u16 pos, u8 record_object)
+{
+    if (!translated) return record_object;
+    int u = unit_of(pos);
+    return u >= 0 && u < units ? object[u] : 0;
+}
+
+double course_width(u16 pos)
+{
+    int u = unit_of(pos);
+    return translated && u >= 0 && u < units ? width[u] : 1.0;
+}

@@ -1,5 +1,6 @@
 # Original game files (not redistributable)
 /Game/
+/Game TD2/
 
 # Build output and copied binaries
 build*/

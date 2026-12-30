@@ -5,6 +5,7 @@
 #include "flow.h"
 #include "../amiga_opts.h"
 #include "../host.h"
+#include "../course.h"
 #include "../xj220.h"
 #include "../platform/gfx.h"
 #include "../platform/input.h"
@@ -167,6 +168,11 @@ decide:
         if (need == 0xFFFF) goto dos;
     }
     if (need != 0) {
+        if (DSW(DS_demo_mode) == 0) {                    /* ENH: the course first */
+            r = course_menu();
+            if (r == 1) goto dos;
+            if (r == -1) DSW(DS_demo_mode) = 1;
+        }
         load_cars_txt();                                 /* called with a dummy argument 1 */
         r = amiga.menu ? flow_amiga_car_select() : car_select();   /* AMIGA: the Amiga showroom */
         if (r == 1) goto dos;

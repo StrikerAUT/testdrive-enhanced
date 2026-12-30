@@ -1,0 +1,131 @@
+/* ENH: the choice of the course, between the title sequence and the car selection (../course.h). The original has none.
+ * Not bound by the faithful-port rules (ENGINE.md). */
+#include <stdio.h>
+#include <string.h>
+
+#include "flow.h"
+#include "../course.h"
+#include "../host.h"
+#include "../platform/gfx.h"
+#include "../platform/input.h"
+#include "../platform/timer.h"
+
+#define LIST_X 16
+#define LIST_Y 40
+#define LIST_STEP 18
+#define MAP_X0 150
+#define MAP_Y0 30
+#define MAP_X1 311
+#define MAP_Y1 142
+#define POINTS 700
+
+/* the numbers of the game's palette (DS:00CC) */
+enum { BLACK, GREY = 6, YELLOW = 7, DARK = 9, GREEN = 11, RED = 13, BLUE = 14, WHITE };
+
+static void centred(const char *s, s16 x0, s16 x1, s16 y)
+{
+    gfx_draw_text(s, (s16)((x0 + x1 + 1 - (int)strlen(s) * 8) / 2), y);
+}
+
+/* The road from above, its stages in turns of two colours, a mark where each ends. */
+static void draw_map(int c)
+{
+    static float x[POINTS], y[POINTS];
+    static u8 stage[POINTS];
+    gfx_fill_rect(MAP_X0, MAP_Y0, MAP_X1 - MAP_X0 + 1, MAP_Y1 - MAP_Y0 + 1, BLACK);
+    draw_rect_outline(MAP_X0, MAP_Y0, MAP_X1, MAP_Y1, DARK);
+    int n = course_outline(c, x, y, stage, POINTS);
+    if (n < 2) {
+        gfx_set_text_colours(GREY, BLACK);
+        centred("Needs the files of", MAP_X0, MAP_X1, 62);
+        centred("Test Drive II (PC)", MAP_X0, MAP_X1, 74);
+        centred("in the folder", MAP_X0, MAP_X1, 86);
+        centred("\"Game TD2\"", MAP_X0, MAP_X1, 98);
+        return;
+    }
+    float lx = x[0], hx = x[0], ly = y[0], hy = y[0];
+    for (int i = 1; i < n; i++) {
+        if (x[i] < lx) lx = x[i];
+        if (x[i] > hx) hx = x[i];
+        if (y[i] < ly) ly = y[i];
+        if (y[i] > hy) hy = y[i];
+    }
+    const float w = MAP_X1 - MAP_X0 - 16, h = MAP_Y1 - MAP_Y0 - 16;
+    float sx = w / (hx - lx + 1), sy = h / (hy - ly + 1), s = sx < sy ? sx : sy;
+    float ox = MAP_X0 + 8 + (w - (hx - lx) * s) / 2, oy = MAP_Y0 + 8 + (h - (hy - ly) * s) / 2;
+    s16 px = 0, py = 0;
+    for (int pass = 0; pass < 2; pass++)
+        for (int i = 0; i < n; i++) {
+            s16 qx = (s16)(ox + (x[i] - lx) * s + 0.5f), qy = (s16)(oy + (y[i] - ly) * s + 0.5f);
+            bool first = i == 0, last = i == n - 1, station = !first && stage[i] != stage[i - 1];
+            if (pass == 0 && !first) gfx_draw_line(px, py, qx, qy, stage[i] & 1 ? YELLOW : WHITE);
+            if (pass == 1 && (first || last || station))
+                gfx_fill_rect((s16)(qx - 1), (s16)(qy - 1), 3, 3, first ? GREEN : last ? RED : BLUE);
+            px = qx;
+            py = qy;
+        }
+}
+
+static void draw_entry(int c, bool on)
+{
+    s16 y = (s16)(LIST_Y + c * LIST_STEP);
+    gfx_fill_rect(LIST_X - 8, (s16)(y - 3), 128, 14, on ? WHITE : BLACK);
+    gfx_set_text_colours(on ? BLACK : course_available(c) ? WHITE : DARK, on ? WHITE : BLACK);
+    gfx_draw_text(course_name(c), LIST_X, y);
+}
+
+static void draw_details(int c)
+{
+    char s[48] = "";
+    draw_map(c);
+    gfx_fill_rect(0, 150, 320, 26, BLACK);
+    gfx_set_text_colours(YELLOW, BLACK);
+    draw_text_centered(course_title(c), 152);
+    if (course_available(c)) {
+        int now = course_selected();
+        course_select(c);
+        snprintf(s, sizeof s, "%d stages, %d miles", course_stage_count(), (course_length(c) + 210) / 420);
+        course_select(now);
+    }
+    gfx_set_text_colours(GREY, BLACK);
+    draw_text_centered(s, 165);
+}
+
+/* As car_select: 0 chosen, -1 the timeout (attract mode), 1 Esc (back to DOS?). */
+int course_menu(void)
+{
+    static int sel;
+    int shown = -1, r;
+    gfx_select_target(gfx_screen_desc());
+    gfx_set_clip(gfx_screen_desc(), 0, 0x28, 0, 200);
+    gfx_clear_screen(BLACK);
+    gfx_set_text_colours(RED, BLACK);
+    draw_text_centered("CHOOSE YOUR ROAD", 10);
+    gfx_set_text_colours(DARK, BLACK);
+    draw_text_centered("Up, Down: the course    Enter: drive", 186);
+    for (int c = 0; c < COURSES; c++) draw_entry(c, false);
+    kbd_flush();
+    flow_song_play(DS_g_songCarSel);
+    for (;;) {
+        if (shown != sel) {
+            if (shown >= 0) draw_entry(shown, false);
+            draw_entry(sel, true);
+            draw_details(sel);
+            shown = sel;
+        }
+        set_deadline(12000);
+        int k = menu_key();
+        if (k == -1 || k == 1) { r = k; break; }
+        if (k == 0x4800) sel = (sel + COURSES - 1) % COURSES;
+        else if (k == 0x5000) sel = (sel + 1) % COURSES;
+        else if ((k == 0x0D || k == ' ') && course_available(sel)) {
+            course_select(sel);
+            r = 0;
+            break;
+        }
+    }
+    flow_song_stop();
+    gfx_clear_screen(BLACK);
+    host_present_now();
+    return r;
+}

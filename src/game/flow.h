@@ -31,6 +31,9 @@ int   intro_accolade(void);                                         /* 0x03F4 */
 int   intro_testdrive_car(void);                                    /* 0x051B */
 int   intro_testdrive_logo(void);                                   /* 0x0792 */
 
+/* ---- flow_course.c (ENH) */
+int   course_menu(void);                                            /* as car_select */
+
 /* ---- flow_screens.c */
 int   car_select(void);                                             /* 0x098C */
 void  show_car(int idx, int dir);                                   /* 0x0AB2 */

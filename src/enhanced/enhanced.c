@@ -28,6 +28,7 @@
 #include "rx7_driver.h"
 #include "../amiga_opts.h"
 #include "../amiga/abridge.h"
+#include "../course.h"
 #include "../host.h"
 #include "../symbols.h"
 #include "../game/game.h"
@@ -269,7 +270,7 @@ static u8 road_rec(u16 p, bool *ended)
     u8 b = DSB(p);
     if (b == 0xFF) { *ended = true; return 0; }
     if (DSB(DS_g_stageEvent) != 0 && !((s16)p < (s16)DSW(DS_stage_end_pos))) return 0;
-    return b < 0x6E ? b : 0;
+    return b < 0x80 ? b : 0;                               /* the mountain road's end at 0x6D */
 }
 
 static double sin15(double acc)                /* 15 * sin of an 8.8 fixed degree accumulator */
@@ -420,7 +421,7 @@ static void walk_road_amiga(void)
     bool ended = false, e0 = false;
     u8 phase = (u8)(DSB(DS_road_anim_counter) + pos_carry);
     u8 b1 = road_rec(base_pos, &e0);
-    double wr = amiga.wide_roads ? width_at(base_pos) : 1.0;
+    double wr = width_at(base_pos);
     /* the first row's own curve and pitch fade out as the car moves through its unit, as in walk_road */
     double head = sm_head - frac * (s8)REC(b1, 1) * 64.0;
     double h1 = head + (s8)REC(b1, 1) * 64.0;
@@ -445,9 +446,10 @@ static void walk_road_amiga(void)
         if (slope > clamp) slope = clamp;
         r->X = p->X + 2.0 * sin15(head) * dz / 15.0;
         r->Y = p->Y + 0.03375 * slope * dz / (lstep * r->Z);   /* per row of the Amiga's */
-        r->obj = REC(b, 3);
+        r->obj = course_object((u16)(base_pos + i - 1), REC(b, 3));
         r->cnt = (u8)(phase + i - 1);
-        if (amiga.wide_roads && REC(b, 0) != 0xFF) wr = width_of(REC(b, 0));
+        if (course_translated()) wr = width_at((u16)(base_pos + i - 1));
+        else if (amiga.wide_roads && REC(b, 0) != 0xFF) wr = width_of(REC(b, 0));
         r->wr = wr;
         project(r);
         if (r->Z > AMIGA_ZMAX) {
@@ -467,7 +469,7 @@ static void walk_road(void)
         return;
     }
     nrows = NROWS;
-    double wr = amiga.wide_roads ? width_at(base_pos) : 1.0;
+    double wr = width_at(base_pos);
     bool ended = false, e0 = false;
     /* The counter steps once per road unit (sim.c: sim_advance_unit), so a unit the extrapolation crossed
      * has to be added here; otherwise the dashes, poles and roadside pieces, which are keyed to it, would
@@ -495,9 +497,10 @@ static void walk_road(void)
         r->X = p->X + 2.0 * sin15(head);
         r->Y = p->Y + sin15(slope);
         r->Z = depth_of(i - frac);
-        r->obj = REC(b, 3);
+        r->obj = course_object((u16)(base_pos + i - 1), REC(b, 3));
         r->cnt = (u8)(phase + i - 1);
-        if (amiga.wide_roads && REC(b, 0) != 0xFF) wr = width_of(REC(b, 0));
+        if (course_translated()) wr = width_at((u16)(base_pos + i - 1));
+        else if (amiga.wide_roads && REC(b, 0) != 0xFF) wr = width_of(REC(b, 0));
         r->wr = wr;
         project(r);
     }
@@ -2407,8 +2410,8 @@ static void update_cover(void)
         const Spr *t = spr_get(far_rd(DGROUP, DS_spr_tick));
         if (t) cover_rect(t->ox, t->oy, t->w, t->h);
     }
-    if (DSB(DS_g_stageEvent) == 2 && (DSW(DS_g_stage) != 4 || DSB(DS_ending_shown) != 1)) {
-        const char *s = (const char *)mp(DGROUP, DSW(DS_g_stage) != 4 ? 0x1FF7 : 0x2019);
+    if (DSB(DS_g_stageEvent) == 2 && (!course_is_last(DSS(DS_g_stage)) || DSB(DS_ending_shown) != 1)) {
+        const char *s = (const char *)mp(DGROUP, !course_is_last(DSS(DS_g_stage)) ? 0x1FF7 : 0x2019);
         int len = (int)strlen(s);
         cover_rect((0xA0 - 4 * len) & ~7, 0x50, 8 * len, DSW(DS_text_glyph_h));   /* text is drawn on whole bytes */
     }
@@ -2686,7 +2689,7 @@ void enh_stage_begin(void)
     static const s8 SPRAYED[5][2] = {                     /* by stage; -1: none */
         { GRAF_GRANDMA, -1 }, { GRAF_SMILEY, GRAF_WRITING }, { GRAF_WAY, -1 }, { GRAF_SMILE, -1 }, { GRAF_SMILEY, GRAF_WIMPS } };
     for (int k = 0; k < GRAF_N; k++) graf[k].unit = 0;
-    if (len > 600 && DSW(DS_g_stage) < 5) {
+    if (len > 600 && !course_translated()) {
         const s8 *on = SPRAYED[DSW(DS_g_stage)];
         if (on[0] >= 0) graf[on[0]].unit = (u16)(world_pos + 200 + own_rand() % (u32)(len - 400));
         if (on[1] >= 0)

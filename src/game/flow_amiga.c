@@ -7,6 +7,7 @@
 #include <string.h>
 
 #include "../amiga_opts.h"
+#include "../course.h"
 #include "../amiga/abridge.h"
 #include "../host.h"
 #include "../platform/input.h"
@@ -201,7 +202,7 @@ int flow_amiga_stage_results(s32 score)
 
     amiga_stage_results(
         (s16)car,
-        DSS(DS_g_stage),
+        (s16)(course_translated() ? DSS(DS_g_stage) & 3 : DSS(DS_g_stage)),   /* the Amiga has five */
         DSS(DS_g_avgSpeed),
         DSS(DS_g_stageTime),
         score,

@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+- A choice of courses after the title sequence, before the car selection: the mountain road of the game and the
+  sceneries of Test Drive II, Master Scenery, California, Europe and North Germany, each with a map, its stages and miles.
+- The courses of Test Drive II need the files of its PC version (`TDS20.DAT` and so on) in a folder `Game TD2` beside the
+  program, or in the one given with `--td2-dir`. None are included. Without them the mountain road is there as before.
+- Their stages are driven on this game's road, with Test Drive II's bends, hills, third lanes, signs, obstacles, radar
+  traps and traffic. The landscape is still the mountain road's: no tunnels, bridges or open country yet.
+- North Germany is put together from the PC's stages that match those of the Amiga disk.
+- Every course has its own high scores.
+- Developer aid: `TD_ENH_COURSE=n` (0..4).
+
 ## StrikerAUT build 8 (based on v1.2.0)
 
 - A sixth car to drive: the Jaguar XJ220, in the PC and the Amiga version, with its own cockpit (turning wheel, speedometer

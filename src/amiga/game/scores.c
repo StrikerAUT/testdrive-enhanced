@@ -15,12 +15,15 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "../../course.h"
 #include "../adisk.h"
 #include "../agfx.h"
 #include "../ahost.h"
 #include "../asymbols.h"
 #include "../platform/blit.h"
 #include "../platform/platform.h"
+
+#define SCORE_FILE course_file("HighScores")               /* ENH: a table for every course */
 
 #define ID(a, b, c, d) ((u32)(a) << 24 | (u32)(b) << 16 | (u32)(c) << 8 | (u32)(d))
 
@@ -171,7 +174,7 @@ static const struct { const char *name; s32 score; const char *car; } FIRST_TABL
 s16 scores_load(APTR names, APTR scores, APTR cars)
 {
     s16 reset = 0;                                       /* d4 */
-    if (!adisk_saved("HighScores")) {
+    if (!adisk_saved(SCORE_FILE) && course_selected() == COURSE_MOUNTAIN) {
         for (u32 i = 0; i < HS_ENTRIES; i++) {
             amem_put_cstr(names + HS_RECORD * i, FIRST_TABLE[i].name);
             wr32(scores + 4u * i, (u32)FIRST_TABLE[i].score);
@@ -181,7 +184,7 @@ s16 scores_load(APTR names, APTR scores, APTR cars)
     }
     APTR tmp = exec_AllocMem(0x14, MEMF_PUBLIC | MEMF_CLEAR);   /* the original's stack local tmp[20] */
     if (!tmp) ahost_fatal("out of memory (high scores)");
-    if (load_file("HighScores")) {                       /* the buffer is also in D:24BC */
+    if (adisk_saved(SCORE_FILE) && load_file(SCORE_FILE)) {                       /* the buffer is also in D:24BC */
         APTR buf = D32(D_g_loadedBuf), p = buf;
         for (s16 i = 0; i < HS_ENTRIES; i++) {
             p = read_line(names + HS_RECORD * (u32)(u16)i, p);
@@ -236,7 +239,7 @@ void scores_save(APTR names, APTR scores, APTR cars)
     u8 file[0x1F4 + 8];
     amem_get(file, buf, len);
     int tail = snprintf((char *)file + len, sizeof file - len, "%04x\n", (unsigned)crc);
-    adisk_write("HighScores", file, len + (u32)(tail > 0 ? tail : 0));
+    adisk_write(SCORE_FILE, file, len + (u32)(tail > 0 ? tail : 0));
     free_mem(buf);
 }
 

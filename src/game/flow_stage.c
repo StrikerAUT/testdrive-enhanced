@@ -6,6 +6,7 @@
 
 #include "flow.h"
 #include "../host.h"
+#include "../course.h"
 #include "../xj220.h"
 #include "../keybind.h"
 #include "sim_amiga.h"
@@ -19,8 +20,6 @@
 #include "../platform/res.h"
 #include "../platform/timer.h"
 
-#define DS_STAGE_START 0x6361   /* u16[5] road stream start per stage (read by 0x1F4E and 0x1DC0) */
-
 /* 0x1030 run_game — game_flow.md §4 (verified against disassembly 0x1030-0x125C) */
 int run_game(void)
 {
@@ -32,17 +31,20 @@ int run_game(void)
     DSL(DS_g_totalScore) = 0;
     DSW(DS_g_tooSlow) = 0;
     DSW(DS_g_stage) = DSW(DS_demo_mode) ? 4 : 0;
-    /* ENH developer aid: TD_ENH_STAGE=n (0..4) is the stage the first drive starts on (attract mode: stage 4) */
+    /* ENH: attract mode shows the mountain road. Developer aid: TD_ENH_COURSE=n (0..4) is the course of every drive */
+    if (DSW(DS_demo_mode) != 0) course_select(COURSE_MOUNTAIN);
+    if (getenv("TD_ENH_COURSE")) course_select(atoi(getenv("TD_ENH_COURSE")));
+    /* ENH developer aid: TD_ENH_STAGE=n (from 0) is the stage the first drive starts on (attract mode: stage 4) */
     static bool stage_done;
     const char *stage = getenv("TD_ENH_STAGE");
-    if (stage && !stage_done && atoi(stage) >= 0 && atoi(stage) <= 4) {
+    if (stage && !stage_done && atoi(stage) >= 0 && atoi(stage) < course_stage_count()) {
         DSW(DS_g_stage) = (u16)atoi(stage);
         stage_done = true;
     }
     for (;;) {
-        u16 si = (u16)(DSW(DS_g_stage) * 2);
-        DSW(DS_g_parTime) = DSW(DS_STAGE_PAR_TIME + si);
-        DSW(DS_g_stageConstB) = DSW(DS_STAGE_CONST_B + si);
+        course_stage_begin(DSS(DS_g_stage));              /* ENH: its road */
+        DSW(DS_g_parTime) = course_par_time(DSS(DS_g_stage));
+        DSW(DS_g_stageConstB) = course_time_limit(DSS(DS_g_stage));
         far_wr(DGROUP, DS_g_xroadA, load_archive(DSTR(0x26E), 0x1E84));
         far_wr(DGROUP, DS_g_xroadB, load_archive(DSTR(0x279), 0x17AE));
         far_wr(DGROUP, DS_g_xroadC, load_archive(DSTR(0x284), 0x0FA0));
@@ -72,7 +74,7 @@ int run_game(void)
         score = stage_score();
         if (DSW(DS_demo_mode) != 0) score = 0;
         DSL(DS_g_totalScore) = DSL(DS_g_totalScore) + (u32)score;
-        if (DSS(DS_g_stage) >= 4) return 0;
+        if (course_is_last(DSS(DS_g_stage))) return 0;
         if (!flow_amiga_stage_results(score)) {
             stage_results(score);
         } else {
@@ -122,7 +124,7 @@ s32 stage_score(void)
         bonus = 100 - t;
         t = 100;
     }
-    s32 factor = DSS(DS_STAGE_SCORE_FACTOR + DSW(DS_g_stage) * 2);
+    s32 factor = course_score_factor(DSS(DS_g_stage));
     return (factor * 1000000) / t + bonus;                /* _aNlmul(factor, 0xF4240), _aNldiv */
 }
 
@@ -140,7 +142,7 @@ void stage_results(s32 score)
     FarPtr gas = load_archive(DSTR(0x768), 2000);                         /* "gas.pes" */
     FarPtr gcar = res_find(sb, DSTR(0x770));                              /* "gcar" */
     FarPtr bg   = res_find(gas, DSTR(0x775));                             /* "gas " */
-    FarPtr sign = res_find(gas, DSTR(DSW(DS_GAS_SIGN_NAMES + DSW(DS_g_stage) * 2)));
+    FarPtr sign = res_find(gas, DSTR(DSW(DS_GAS_SIGN_NAMES + (DSW(DS_g_stage) & 3) * 2)));
     gfx_select_target(flow_page_desc());
     gfx_clear_clip(0);
     gfx_set_clip(scr, 0, 0x28, 0, 200);
@@ -279,6 +281,8 @@ int run_stage(void)
     bool end_now = !ending_done && DSW(DS_demo_mode) == 0 && getenv("TD_ENH_ENDING") != NULL;
     if (end_now) {
         ending_done = true;
+        course_select(COURSE_MOUNTAIN);
+        course_stage_begin(4);
         DSW(DS_g_stage) = 4;
     }
     for (;;) {
@@ -310,8 +314,8 @@ int run_stage(void)
             if (DSW(DS_g_carSpeedFixed) != 0) continue;   /* wait until the car has stopped */
             snd_stop_all();
             flow_drive_sound_stop();                      /* AMIGA */
-            DSW(DS_g_avgSpeed) = (u16)(DSW(DS_road_pos) - DSW(DS_STAGE_START + DSW(DS_g_stage) * 2) - 0x2D);
-            if (DSW(DS_g_stage) == 4) {
+            DSW(DS_g_avgSpeed) = (u16)(DSW(DS_road_pos) - course_road_start(DSS(DS_g_stage)) - 0x2D);
+            if (course_is_last(DSS(DS_g_stage))) {
                 flow_ending_song(true);                   /* AMIGA: EndSuccess with the Amiga music */
                 if (!amiga_ending()) {                    /* AMIGA: the Amiga's dealership, cockpit and note */
                     enh_stage_end();

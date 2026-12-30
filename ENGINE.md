@@ -35,6 +35,7 @@ game/sim*.c         simulation spec: stage setup 0x4792, driving ISR 0x3B1F and 
 enhanced/*          enhanced road renderer and overlay (not bound by these rules)
 amiga/*             the Amiga release's engine (test-drive-sdl3 tdport/src/amiga), names prefixed by anames.h
 game/flow_amiga.c, game/sim_amiga.c, enhanced/enh_amiga_dash.c   the --amiga features (not bound by these rules)
+course.*, game/flow_course.c   the courses and their menu; stages of Test Drive II translated into this game's road
 xj220.*, amiga/xj220_gas.c   the added Jaguar XJ220: files from assets/xj220, made by tools/make_xj220.py
 ```
 
@@ -107,7 +108,7 @@ cmake --build build
 ```
 
 Developer aids: `TD_ENH_DEMO=1` goes straight to an attract-mode drive with the first car (the autopilot drives),
-`TD_ENH_STAGE=n` (0..4) and `TD_ENH_UNIT=n` start the first drive on stage n, n road units in, and
+`TD_ENH_COURSE=n` (0..4) is the course of every drive. `TD_ENH_STAGE=n` (from 0) and `TD_ENH_UNIT=n` start the first drive on stage n, n road units in, and
 `TD_ENH_SHOT=<folder>` saves the shown frame there once a second as BMP.
 
 `TD_ENH_STATS=1` prints the enhanced renderer's timings on stderr every 300 frames: render and overlay

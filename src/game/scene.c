@@ -5,13 +5,14 @@
 #include <string.h>
 #include "scene.h"
 #include "sim_amiga.h"
+#include "../course.h"
 #include "../host.h"
 #include "../platform/input.h"
 
 /* 0x1F4E stage_init_road_ptr — §4.1 */
 void stage_init_road_ptr(void)
 {
-    DSW(DS_road_pos) = (u16)(DSW((u16)(0x6361 + (DSW(DS_g_stage) << 1))) + 0x2D);   /* stage_ptr[] */
+    DSW(DS_road_pos) = (u16)(course_road_start(DSS(DS_g_stage)) + 0x2D);   /* stage_ptr[]; ENH: or the course's */
     DSW(DS_sub_unit) = 0;
     DSW(DS_g_stageTime) = 0;                  /* DS:80A4 tick count */
     DSW(DS_speed_limit_idx) = 0;
@@ -143,7 +144,7 @@ void draw_buffer_overlays(void)
         ticket_speed();
     }
     if (DSB(DS_g_stageEvent) != 2) return;
-    if (DSW(DS_g_stage) != 4) {
+    if (!course_is_last(DSS(DS_g_stage))) {
         gfx_set_text_colours(3, 0);
         draw_text_centered((const char *)mp(DGROUP, 0x1FF7), 0x50);    /* " Pulling into the gas station... " */
     } else if (DSB(DS_ending_shown) != 1) {

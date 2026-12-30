@@ -2,6 +2,7 @@
  * Port of TDEGA image 0x2054..0x28C4 and 0x39EB..0x3AC1 (port/spec/scene_render.md §4.2–4.5).
  * All state is in DGROUP; register-argument asm helpers are static functions named after them. */
 #include "scene.h"
+#include "../course.h"
 
 /* 0x39EB sin_deg — §4.2. AX = sign-extended byte (degrees); returns 15*sin from DS:22F2. */
 static u16 sin_deg(u16 ax)
@@ -213,7 +214,7 @@ static void project_road(const ProjCfg *c)
         if (DSB(DS_g_stageEvent) != 0 && !((s16)wp < (s16)DSW(DS_stage_end_pos))) b = 0;
         u16 rec = (u16)(0x2B70 + ((u16)b << 2));                  /* road record table DS:2B70 */
         DSB(DS_cur_curve) = DSB(rec + 1);
-        u8 obj = DSB(rec + 3);
+        u8 obj = course_object(wp, DSB(rec + 3));                 /* ENH */
         DSW(DS_walk_ptr) = c->mirror ? (u16)(wp - 1) : (u16)(wp + 1);
         DSB(c->obj + bp) = obj;
 

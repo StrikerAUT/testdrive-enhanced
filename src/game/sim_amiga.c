@@ -8,6 +8,7 @@
 
 #include "sim_amiga.h"
 #include "../amiga_opts.h"
+#include "../course.h"
 #include "../host.h"
 
 /* The limits the speed signs show: DOS 25 / 50 / 60, Amiga 30 / 55 / 65 (D:0D86). idx is the DOS
@@ -44,6 +45,7 @@ bool sim_amiga_rules(void) { return amiga.traffic || amiga.cops || amiga.signs |
 
 double amiga_road_width(u16 pos)
 {
+    if (course_translated()) return course_width(pos);
     if (!amiga.wide_roads) return 1.0;
     for (int k = 0; k < 600; k++, pos--) {
         u8 b = DSB(pos);
