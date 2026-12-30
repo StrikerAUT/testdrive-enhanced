@@ -75,9 +75,9 @@ static const struct { struct { s16 x; double h; } p[FLAT_PTS]; s16 lines[4]; } F
     /* Corvette: a straight lid between two gently arched wings, the same on both sides */
     { { { -40, 5 }, { 24, 7 }, { 84, 5 }, { 236, 5 }, { 296, 7 }, { 360, 5 }, { 400, 5 }, { 410, 5 }, { 420, 5 }, { 430, 5 },
         { 440, 5 }, { 450, 5 } }, { 0 } },
-    /* XJ220: one smooth lid from side to side, almost straight, without creases */
-    { { { -60, 3 }, { 160, 4.8 }, { 380, 3 }, { 390, 3 }, { 400, 3 }, { 410, 3 }, { 420, 3 }, { 430, 3 }, { 440, 3 }, { 450, 3 },
-        { 460, 3 }, { 470, 3 } }, { 0 } },
+    /* XJ220: the long nose drops out of sight: a low, straight lid whose corners are bevelled towards the driver */
+    { { { -20, 0.4 }, { 4, 0.4 }, { 30, 3.2 }, { 160, 3.4 }, { 290, 3.2 }, { 316, 0.4 }, { 340, 0.4 }, { 350, 0.4 }, { 360, 0.4 },
+        { 370, 0.4 }, { 380, 0.4 }, { 390, 0.4 } }, { 0 } },
 };
 static u32 flat[320 * 200];
 static bool flat_on;
@@ -92,7 +92,7 @@ static double flat_height(int car, double x)
     while (i < FLAT_PTS - 2 && x > FLAT[car].p[i + 1].x) i++;
     double x0 = FLAT[car].p[i].x, x1 = FLAT[car].p[i + 1].x, t = (x - x0) / (x1 - x0);
     if (t > 1) t = 1;
-    if (car != 0) t = t * t * (3 - 2 * t);                 /* the Countach alone has straight edges */
+    if (car != 0 && car != 5) t = t * t * (3 - 2 * t);     /* the Countach and the XJ220 have straight edges */
     return FLAT[car].p[i].h + (FLAT[car].p[i + 1].h - FLAT[car].p[i].h) * t;
 }
 
