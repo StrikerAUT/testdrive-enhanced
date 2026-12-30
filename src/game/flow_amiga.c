@@ -40,7 +40,7 @@ static int dos_car_of(int amiga_idx)
 }
 
 /* The Amiga car corresponding to a DOS car; -1 if there is no match. */
-static int amiga_car_of_dos(int dos_idx)
+int amiga_car_of_dos(int dos_idx)
 {
     const char *dos = flow_car_name(dos_idx);
 

@@ -21,5 +21,9 @@ const Scenery *scenery_at(u16 pos);        /* NULL: nothing */
 /* The horizon: a ring of pictures that stands on it, and how much of it there is at a unit (0..1). NULL: none. */
 const AmigaImage *scenery_horizon(void);
 float scenery_horizon_at(u16 pos);
+/* A file of Test Drive II's Amiga version, unpacked (free it), or NULL: `dir` is its folder there (scen, pics, cars). */
+u8 *scenery_file(const char *dir, const char *name, size_t *n);
+/* The picture `name` of a shape archive, only w, h, hx, hy, x, y and px (free it); colours 0 and `sky` are clear. */
+bool scenery_picture(const u8 *archive, size_t n, const char *name, const u32 *pal, int sky, AmigaImage *im);
 /* A car `x` to the right of the road's middle, in half-widths, runs into something. */
 bool scenery_hit(u16 pos, double x, double road_right);

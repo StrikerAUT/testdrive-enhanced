@@ -18,7 +18,7 @@ Based on [kylofon's Test Drive Enhanced](https://github.com/kylofon/testdrive-en
 * A Corvette that revs up to 8200 rpm, pulls harder in fourth gear and skids a little sooner.
 * A sixth car to drive, the Jaguar XJ220, in the PC and the Amiga version (its files are in `assets/xj220` beside the program).
 * A choice of courses: the game's own mountain road, and the roads of Test Drive II if you have its PC version (work in progress:
-  with their tunnels, landscape, trees, buildings and signs, no bridges yet).
+  with their tunnels, landscape, trees, buildings, signs and ending, no bridges yet).
 * A strip of the bonnet in view while driving, in the shape and colour of each car.
 * The Amiga's insects on the windscreen at high speed, and graffiti on the rock face:
   a rare smiley, a snail, a speed camera, a chequered flag and a line of writing on every stage.
@@ -57,7 +57,7 @@ You need the files of the original DOS *Test Drive*. They are not included.
    ├── Game\                    <- your original game files (TDEGA.EXE, CARS.TXT, SCORES, ...)
    ├── Game Amiga\              <- optional: the Amiga disk image (.adf), for the Amiga features
    ├── Game TD2\                <- optional: the files of Test Drive II (PC), for its courses
-   │   └── Amiga\            <- optional: the folder "scen" of its Amiga version, for trees, buildings and horizons
+   │   └── Amiga\            <- optional: the folders "scen", "pics" and "cars" of its Amiga version, for trees, buildings, horizons and the ending
    ├── Test Drive Enhanced.exe  <- the launcher
    ├── testdrive-enhanced.exe   <- the game
    ├── SDL3.dll

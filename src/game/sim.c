@@ -889,6 +889,11 @@ static void cop_adv(Reg *r)
     }
 }
 
+/* ENH: since the drive began the police were left behind, or they are after the car when the last stage ends */
+static bool evaded;
+void sim_police_begin(void) { evaded = false; }
+bool sim_police_evaded(void) { return evaded || (DSB(DS_cop_state) >= 1 && DSB(DS_cop_state) <= 5); }
+
 /* 0x438A sim_cop_fsm — dispatch through DS:0A36 */
 static Label sim_cop_fsm(Reg *r)
 {
@@ -1028,6 +1033,7 @@ static Label sim_cop_fsm(Reg *r)
     DSW(DS_cop_pos) = r->bx;
     DSW(DS_cop_sub) = r->dx;
     r->bx = (u16)(r->bx - DSW(DS_road_pos));
+    if ((s16)r->bx < -0x24 && DSB(DS_cop_state) < 6) evaded = true;   /* ENH: left behind, without a ticket */
     if ((s16)r->bx < -0x24 || (s16)r->bx > 0x3C)
         DSB(DS_cop_state) = 0;                             /* 0x451E */
     return L_CLEANUP;

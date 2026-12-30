@@ -612,14 +612,10 @@ def make_pc(view):
         w_ = ega(showroom_car(window(rgb, step, col, hand))) if step else only
         names.append(f"wnd{chr(65 + i)}")
         sb += [(names[-1], sprite(w_[18:36, 128:176], 128, 18))]
-    # the petrol station (the car as in the picture): the car as mask and picture, since the station's picture is the game's
-    gm = car | poly(SHADOW)
-    g = np.zeros((64, 264), int)
-    keep = np.ones((64, 264), bool)
-    g[:, 4:260] = np.where(car, sx, 0)[13:77, 18:274]
-    keep[:, 4:260] = ~gm[13:77, 18:274]
-    g[:, 259:] = 0
-    sb += [("gcar", sprite(g, 40, 101)), ("gmsk", mask(keep, 40, 101))]
+    # the petrol station: the showroom's car as mask and picture, since the station's picture is the game's
+    gm = lcar | long(poly(SHADOW))
+    g = np.where(lcar, only, 0)[13:77]
+    sb += [("gcar", sprite(g, 0, 101)), ("gmsk", mask(~gm[13:77], 0, 101))]
     (PC / "XJ220SB.PES").write_bytes(archive(sb))
     # the car stands until the greeting is over, as on the Amiga
     (PC / "XJ220.SS").write_bytes(f"{len(names)} {len(names)}\r\nfrmAfrmBfrmC\r\nrrmArrmBrrmC\r\n{''.join(names)}\r\n".encode())
@@ -775,11 +771,12 @@ def make_amiga(view):
     (AM / "XJ220.SB").write_bytes(ilbm(np.repeat(s, 2, axis=1), sheet, 2))
 
     # ---- the petrol station: only the car; the station comes from the disk (amiga/xj220.c)
-    gcols = quantise(art[car], 12, [0x000])
+    side = showroom_car(rgb)                                       # the showroom's
+    gcols = quantise(side[lcar], 12, [0x000])
     gpal = [0, 0x000] + gcols
     g = np.zeros((200, 320), int)
-    body = np.where(car, nearest(art, gpal, range(1, 14)), np.where(poly(SHADOW), 1, 0))
-    g[112:176, 24:320] = body[13:77, 0:296]
+    body = np.where(lcar, nearest(side, gpal, range(1, 14)), np.where(long(poly(SHADOW)), 1, 0))
+    g[112:176] = body[13:77]
     (AM / "XJ220GasCar").write_bytes(ilbm(g, gpal + [0] * (32 - len(gpal))))
 
     # ---- the high scores

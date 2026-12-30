@@ -25,6 +25,8 @@ void draw_mirror_background(void);     /* 0x33FB */
 void draw_buffer_overlays(void);        /* 0x349D */
 void draw_gear_box(void);               /* 0x351A */
 void draw_dashboard_dynamic(void);      /* 0x35C6 */
+void sim_police_begin(void);            /* ENH: a new drive */
+bool sim_police_evaded(void);           /* ENH: see sim.c */
 void dealership_ending(void);           /* 0x38EB */
 void crash_windscreen_sequence(void);   /* 0x392C */
 void select_screen(void);               /* 0x3AC2 */

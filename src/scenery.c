@@ -16,6 +16,7 @@
 #include "scenery.h"
 
 #include <SDL3/SDL.h>
+#include <math.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -36,6 +37,7 @@
 
 static AmigaImage thing[THINGS], sign[SIGNS], horizon;
 static Scenery kind[THINGS + SIGNS];
+static double giant[THINGS];               /* the width of a giant tree's trunk */
 static u8 what[MAX_UNITS];                 /* 0 = nothing, else kind + 1 */
 static s8 where[MAX_UNITS];                /* eighths of the half-width, < 0: left */
 static float skyline[MAX_UNITS];
@@ -73,16 +75,15 @@ static File unpack(File in)
     return out;
 }
 
-static File read_file(const char *course, const char *name)
+static File read_path(const char *dir, const char *name)
 {
-    static const char *const SUB[2] = { "Amiga", "Amiga/scen" };
     const char *base = SDL_GetBasePath();
     File f = { NULL, 0 };
     for (int k = 0; k < 4 && !f.p; k++) {
         char *path = NULL;
         if (course_td2_dir && k >= 2) break;
-        if (SDL_asprintf(&path, "%s%s/%s/%s_%s", course_td2_dir ? course_td2_dir : k < 2 && base ? base : "",
-                         course_td2_dir ? "" : "Game TD2", SUB[k & 1], course, name) < 0) return f;
+        if (SDL_asprintf(&path, "%s%s/Amiga/%s%s%s", course_td2_dir ? course_td2_dir : k < 2 && base ? base : "",
+                         course_td2_dir ? "" : "Game TD2", k & 1 ? dir : "", k & 1 ? "/" : "", name) < 0) return f;
         size_t n = 0;
         u8 *raw = SDL_LoadFile(path, &n);
         SDL_free(path);
@@ -92,6 +93,20 @@ static File read_file(const char *course, const char *name)
         SDL_free(raw);
     }
     return unpack(f);
+}
+
+static File read_file(const char *course, const char *name)
+{
+    char full[80];
+    SDL_snprintf(full, sizeof full, "%s_%s", course, name);
+    return read_path("scen", full);
+}
+
+u8 *scenery_file(const char *dir, const char *name, size_t *n)
+{
+    File f = read_path(dir, name);
+    *n = f.n;
+    return f.p;
 }
 
 /* ---- pictures */
@@ -113,8 +128,9 @@ static bool blank(AmigaImage *im, int w, int h)
 }
 
 /* The picture `name` of an archive; pixels of colour 0 and `sky` are clear. */
-static bool picture(File a, const char *name, const u32 *pal, int sky, AmigaImage *im)
+bool scenery_picture(const u8 *archive, size_t size, const char *name, const u32 *pal, int sky, AmigaImage *im)
 {
+    struct { const u8 *p; size_t n; } a = { archive, size };
     if (a.n < 6) return false;
     u32 n = be16(a.p + 4), data = 6 + 8 * n;
     if (data > a.n) return false;
@@ -127,6 +143,8 @@ static bool picture(File a, const char *name, const u32 *pal, int sky, AmigaImag
         if (wb < 1 || wb > 80 || h < 1 || h > 200 || !blank(im, wb * 8, h)) return false;
         im->hx = (s16)be16(s + 4);
         im->hy = (s16)be16(s + 6);
+        im->x = (s16)be16(s + 8);
+        im->y = (s16)be16(s + 10);
         u8 *idx = malloc((size_t)im->w * h);
         if (!idx) { drop(im); return false; }
         memset(idx, s[13], (size_t)im->w * h);
@@ -142,21 +160,93 @@ static bool picture(File a, const char *name, const u32 *pal, int sky, AmigaImag
     return false;
 }
 
-/* The trunks of the giant trees go on upwards out of the original's window. This one is higher: more of their upper part,
- * there and back so that no seam shows. */
-static void grow_trunk(AmigaImage *im)
+static bool picture(File a, const char *name, const u32 *pal, int sky, AmigaImage *im)
 {
-    AmigaImage t;
-    const int more = 9 * im->h, part = im->h / 3;
-    if (!blank(&t, im->w, im->h + more)) return;
-    for (int y = 0; y < t.h; y++) {
-        int up = more - 1 - y, from = y >= more ? y - more : up / part & 1 ? part - 1 - up % part : up % part;
-        memcpy(t.px + (size_t)y * t.w, im->px + (size_t)from * im->w, (size_t)im->w * sizeof *t.px);
+    return scenery_picture(a.p, a.n, name, pal, sky, im);
+}
+
+/* The giant trees of California are coast redwoods: in the original only their trunks are seen, up to the edge of the
+ * window. Here they are seen from far away too, so they get the rest: a straight trunk that tapers slowly, bare for the
+ * lower part, then a narrow crown, loose and uneven, wider below than above, with short branches that hang a little. */
+static u32 dice;
+static double chance(void)
+{
+    dice ^= dice << 13, dice ^= dice >> 17, dice ^= dice << 5;
+    return (dice >> 8 & 0xFFFF) / 65536.0;
+}
+
+static u32 shade(u32 c, double f)
+{
+    u32 r = 0;
+    for (int k = 0; k < 24; k += 8) {
+        double v = (double)(c >> k & 255) * f;
+        r |= (u32)(v > 255 ? 255 : v) << k;
     }
-    t.hx = im->hx;
-    t.hy = im->hy + more;
+    return 0xFF000000u | r;
+}
+
+static double grow_redwood(AmigaImage *im, const u32 *pal, u32 seed)
+{
+    int left = im->w, right = 0;                           /* the trunk at the picture's upper edge */
+    for (int x = 0; x < im->w; x++)
+        if (im->px[x]) { if (x < left) left = x; right = x + 1; }
+    if (left >= right) return 0;
+    const int trunk = right - left, high = trunk < 40 ? 16 * trunk : 11 * trunk;
+    const double reach = 0.17 * high, middle = (left + right) / 2.0;
+    const int side = (int)reach + 12, bare = (int)(0.40 * high);
+    AmigaImage t;
+    if (high <= im->h || !blank(&t, 2 * side + im->w, high + 10)) return 0;
+    const double axis = side + middle;
+    dice = seed;
+    int part = im->h / 3;
+    for (int y = 0; y < high; y++) {                       /* y: up from the ground */
+        int to = t.h - 1 - y;
+        if (y < im->h) {
+            memcpy(t.px + (size_t)to * t.w + side, im->px + (size_t)(im->h - 1 - y) * im->w, (size_t)im->w * sizeof *t.px);
+            continue;
+        }
+        int up = y - im->h, from = up / part & 1 ? part - 1 - up % part : up % part;   /* there and back: no seam */
+        double wide = trunk * (1 - 0.93 * pow((double)up / (high - im->h), 1.25));
+        for (int x = (int)(axis - wide / 2); x <= (int)(axis + wide / 2); x++) {
+            double u = (x + 0.5 - axis) / (wide < 1 ? 1 : wide) + 0.5;
+            int sx = left + (int)(u * trunk);
+            if (sx < left || sx >= right) continue;
+            u32 p = im->px[(size_t)from * im->w + sx];
+            if (p) t.px[to * t.w + x] = p;
+        }
+    }
+    /* the branches, from below upwards, so that the upper ones lie over the lower */
+    const u32 GREEN[4] = { shade(pal[6], 0.55), shade(pal[6], 0.8), shade(pal[6], 1.05), shade(pal[9], 0.88) };
+    const double step = high / 125.0;
+    double lean[2] = { 1, 1 };
+    for (double y = bare * 0.62; y < high + 4; y += step * (0.6 + 0.6 * chance())) {
+        double f = (y - bare) / (high - bare);
+        for (int d = 0; d < 2; d++) {
+            if (f < 0.05 && chance() < 0.45 - 1.6 * f) continue;   /* fewer and fewer below the crown */
+            lean[d] += (0.6 + 0.65 * chance() - lean[d]) * 0.45;   /* branches of a height are about as long */
+            double r = f < 0 ? reach * (0.34 + 0.7 * f) : reach * pow(1 - (f > 1 ? 1 : f), 0.8) * (f < 0.27 ? 0.36 + f * 2.4 : 1);
+            double len = r * lean[d] + 2.5, fat = (f < 0 ? 0.5 : 1) * (1.6 + 0.085 * len) * high / 400;
+            double rise = 0.10 + 0.10 * chance(), sink = 0.42 + 0.25 * chance();
+            for (double s = 0; s < len; s += 0.5) {
+                double u = s / len, cy = y + len * (rise * u - sink * u * u), h = fat * (1 - 0.75 * u) + 0.6;
+                int x = (int)(axis + (d ? s : -s));
+                for (int j = (int)-h - 1; j <= (int)(h * 0.6) + 1; j++) {
+                    double e = j < 0 ? -j / h : j / (h * 0.6);
+                    if (e > 1 || chance() < 0.12 + 0.55 * e * e) continue;       /* needles, not a surface */
+                    int to = t.h - 1 - (int)(cy + j);
+                    if (x < 0 || x >= t.w || to < 0 || to >= t.h) continue;
+                    double light = 0.55 + 0.45 * j / h + (d ? -0.12 : 0.1) + 0.5 * (chance() - 0.5);
+                    if (s < trunk * 0.4 && f < 0.75 && chance() < 0.45) continue;   /* the trunk shows through */
+                    t.px[to * t.w + x] = GREEN[light < 0.25 ? 0 : light < 0.55 ? 1 : light < 0.85 ? 2 : 3];
+                }
+            }
+        }
+    }
+    t.hx = side + im->hx;
+    t.hy = t.h - (im->h - im->hy);
     drop(im);
     *im = t;
+    return trunk;
 }
 
 static bool column_empty(const AmigaImage *im, int x)
@@ -321,18 +411,18 @@ static void make_kinds(void)
         s->size = k < THINGS ? 1 / SPR_REF : 2 / 512.0;
         if (k < 2) continue;                               /* bushes */
         s->solid = 0.1;                                    /* a tree's trunk */
-        if (k >= 6) {
+        if (k < THINGS && giant[k] > 0) {
+            s->solid = 0.55 * giant[k] * s->size;
+        } else if (k >= 6) {
             s->solid = 0.45 * im->w * s->size;
             s->solid_at = (im->w / 2.0 - im->hx) * s->size;
-        } else if (im->h > 600) {
-            s->solid = 0.45 * im->w * s->size;             /* a giant tree's */
         }
     }
 }
 
 void scenery_stage_none(void)
 {
-    for (int k = 0; k < THINGS; k++) drop(&thing[k]);
+    for (int k = 0; k < THINGS; k++) { drop(&thing[k]); giant[k] = 0; }
     for (int k = 0; k < SIGNS; k++) drop(&sign[k]);
     drop(&horizon);
     loaded = false;
@@ -371,7 +461,7 @@ void scenery_stage_begin(int course, int stage, const u8 *img, int length, u16 s
         AmigaImage small;
         key[3] = '0';
         if (picture(shapes, key, pal, -1, &small)) {       /* as high from afar as it is near: a giant tree */
-            if (small.h >= 90) grow_trunk(&thing[t]);
+            if (small.h >= 90) giant[t] = grow_redwood(&thing[t], pal, 0x5EED1234u + (u32)t * 977u);
             drop(&small);
         }
     }

@@ -47,6 +47,7 @@ int   flow_amiga_intro(void);                                       /* as run_in
 int   flow_amiga_car_select(void);                                  /* as car_select */
 int   flow_amiga_play_again(void);                                  /* as play_again_menu (no Esc) */
 int   flow_amiga_high_scores(s32 score);                            /* as high_scores (no Esc) */
+int   amiga_car_of_dos(int dos_idx);                                /* its Amiga car index, or -1 */
 int   flow_amiga_stage_results(s32 score);                          /* Amiga petrol station */
 void  flow_song_play(u16 ds_song);                                  /* snd_play_oneshot of DS:ds_song, or Amiga's */
 void  flow_song_stop(void);                                         /* snd_stop_oneshot, and the Amiga song */

@@ -17,6 +17,14 @@
   the files of its folder `scen` into `Game TD2/Amiga`. None are included; without them the landscape stays empty. They
   stand where the original has them, or as densely. Off the road the car crashes into trees, buildings and signs, not
   into bushes.
+- The redwoods of California have a crown and a trunk that tapers. The original shows only their trunks, up to the edge of
+  the window; here they are seen from far away and looked like bare poles.
+- The courses of Test Drive II end as it does: at its petrol station, with the driver leaning on your car and the
+  policewoman. She winks at him, or, if you left the police behind during the drive or they are still after you at the
+  finish, she arrests him and the sentence is read. This needs the folders `pics` and `cars` of the Amiga version in
+  `Game TD2/Amiga` as well as `scen`; without them the course ends at the dealership as before. The stations between the
+  stages are still those of Test Drive.
+- The Jaguar XJ220 at the petrol station is the longer one of the car selection.
 - North Germany is put together from the PC's stages that match those of the Amiga disk.
 - Every course has its own high scores.
 - Developer aid: `TD_ENH_COURSE=n` (0..4).

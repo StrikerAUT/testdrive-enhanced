@@ -15,6 +15,7 @@
 #include "../enhanced/rumble.h"
 #include "../enhanced/siren.h"
 #include "../enhanced/enh_amiga_ending.h"
+#include "../enhanced/td2_ending.h"
 #include "../platform/gfx.h"
 #include "../platform/input.h"
 #include "../platform/res.h"
@@ -30,6 +31,7 @@ int run_game(void)
     DSS(DS_g_lives) = 5;
     DSL(DS_g_totalScore) = 0;
     DSW(DS_g_tooSlow) = 0;
+    sim_police_begin();                                   /* ENH */
     DSW(DS_g_stage) = DSW(DS_demo_mode) ? 4 : 0;
     /* ENH: attract mode shows the mountain road. Developer aid: TD_ENH_COURSE=n (0..4) is the course of every drive */
     if (DSW(DS_demo_mode) != 0) course_select(COURSE_MOUNTAIN);
@@ -70,11 +72,15 @@ int run_game(void)
         DSS(DS_g_avgSpeed) = (s16)(((s32)DSS(DS_g_avgSpeed) * 0x5A) / (s32)t);   /* _aNlmul, _aNldiv */
         DSS(DS_g_stageTime) = (s16)(t / 12);                                    /* cwd; idiv */
         timer_install_menu();                             /* run_stage restored the timer */
+        if (r == -1 && getenv("TD_ENH_ENDING")) td2_ending();   /* the developer aid */
         if (r != 1) break;
         score = stage_score();
         if (DSW(DS_demo_mode) != 0) score = 0;
         DSL(DS_g_totalScore) = DSL(DS_g_totalScore) + (u32)score;
-        if (course_is_last(DSS(DS_g_stage))) return 0;
+        if (course_is_last(DSS(DS_g_stage))) {
+            td2_ending();                                 /* ENH: the end of Test Drive II on its courses */
+            return 0;
+        }
         if (!flow_amiga_stage_results(score)) {
             stage_results(score);
         } else {
@@ -281,9 +287,9 @@ int run_stage(void)
     bool end_now = !ending_done && DSW(DS_demo_mode) == 0 && getenv("TD_ENH_ENDING") != NULL;
     if (end_now) {
         ending_done = true;
-        course_select(COURSE_MOUNTAIN);
-        course_stage_begin(4);
-        DSW(DS_g_stage) = 4;
+        if (!getenv("TD_ENH_COURSE")) course_select(COURSE_MOUNTAIN);
+        DSW(DS_g_stage) = (u16)(course_stage_count() - 1);
+        course_stage_begin(DSS(DS_g_stage));
     }
     for (;;) {
         host_frame_begin();                               /* PORT: ticks (and the sim ISR) advance here; paced
@@ -315,7 +321,7 @@ int run_stage(void)
             snd_stop_all();
             flow_drive_sound_stop();                      /* AMIGA */
             DSW(DS_g_avgSpeed) = (u16)(DSW(DS_road_pos) - course_road_start(DSS(DS_g_stage)) - 0x2D);
-            if (course_is_last(DSS(DS_g_stage))) {
+            if (course_is_last(DSS(DS_g_stage)) && !td2_ending_ready()) {
                 flow_ending_song(true);                   /* AMIGA: EndSuccess with the Amiga music */
                 if (!amiga_ending()) {                    /* AMIGA: the Amiga's dealership, cockpit and note */
                     enh_stage_end();

@@ -6,6 +6,7 @@
 #include "scene.h"
 #include "sim_amiga.h"
 #include "../course.h"
+#include "../enhanced/td2_ending.h"
 #include "../host.h"
 #include "../platform/input.h"
 
@@ -144,7 +145,7 @@ void draw_buffer_overlays(void)
         ticket_speed();
     }
     if (DSB(DS_g_stageEvent) != 2) return;
-    if (!course_is_last(DSS(DS_g_stage))) {
+    if (!course_is_last(DSS(DS_g_stage)) || td2_ending_ready()) {   /* ENH: Test Drive II ends at a station */
         gfx_set_text_colours(3, 0);
         draw_text_centered((const char *)mp(DGROUP, 0x1FF7), 0x50);    /* " Pulling into the gas station... " */
     } else if (DSB(DS_ending_shown) != 1) {
