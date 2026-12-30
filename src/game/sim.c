@@ -10,6 +10,7 @@
 #include "sim_amiga.h"
 #include "../amiga_opts.h"
 #include "../course.h"
+#include "../scenery.h"
 #include "../xj220.h"
 #include "../platform/timer.h"
 #include "../platform/input.h"
@@ -576,6 +577,7 @@ static void road_side(void)
     u16 pos = DSW(DS_road_pos);
     if (!dir) return;
     if (course_tunnel(pos) || course_side(pos, dir) != SIDE_OPEN) DSB(DS_run_state) = 3;
+    else if (scenery_hit(pos, -x / 8.0 / 67.5, amiga_road_width(pos))) DSB(DS_run_state) = 3;   /* trees, buildings */
     else if (x > 0x264 + GRASS_MOST) DSW(DS_car_x) = 0x264 + GRASS_MOST;
     else if (x < right - GRASS_MOST) DSW(DS_car_x) = (u16)(right - GRASS_MOST);
 }

@@ -41,8 +41,8 @@ int  course_side(u16 pos, int dir);
 #define ROCK_HIGH 1000.0f                  /* the rock goes on upwards out of view */
 float course_rock(u16 pos, int dir);       /* its height in the road's Y units: it rises and falls at its ends */
 u8   course_ground(int dir);               /* the colour of the open land: 2 green, 6 brown, 14 sand (EGA) */
-bool course_has_drops(void);               /* the stage lies above a valley somewhere (bridges do not count) */
 bool course_has_rock(void);
+float course_height(u16 pos);              /* 0: on level land, 1: high above a valley */
 bool course_has_mountains(void);           /* in the distance */
 double course_width(u16 pos); 
              /* the right half of the road, 1.0 = the usual width */

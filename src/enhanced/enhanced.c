@@ -29,6 +29,7 @@
 #include "../amiga_opts.h"
 #include "../amiga/abridge.h"
 #include "../course.h"
+#include "../scenery.h"
 #include "../host.h"
 #include "../symbols.h"
 #include "../game/game.h"
@@ -71,7 +72,7 @@ static bool active, dirty;
 /* Falling down the hillside on the left (fall_down): how far the car is off its place, in X units to the left, Y
  * units down and road units ahead, and the nose's dip in rows. */
 static double fall_x, fall_y, fall_ahead, fall_pitch;
-/* The horizon below the eye level: the road is high above a valley, or on level land (enh_stage_begin). */
+/* The horizon below the eye level: the road is high above a valley, or on level land (update_view). */
 static double horizon_down = 12;
 #define FALL_DOWN 33.0            /* the depth of the fall */
 
@@ -366,6 +367,9 @@ static void update_view(void)
         wx += 15.0 * sin(a);
         wz += 15.0 * cos(a);
     }
+    double low = course_height(base_pos), next = course_height((u16)(base_pos + 1));
+    low += (next - low) * frac;
+    horizon_down = 1.5 + 10.5 * low * low * (3 - 2 * low);
     bool e = false;
     u8 b1 = road_rec(base_pos, &e);
     double c1 = (s8)REC(b1, 1) * 64.0 / 256.0;
@@ -1327,8 +1331,27 @@ static float *mist;                         /* RH: ground-mist weight above the 
 #define HORIZON_HAZE 0.6f                   /* haze where the valley floor meets the mountains */
 #define MIST_ROWS    5.0                    /* mist falloff above the horizon, in game rows */
 
+/* The row a scenery's horizon stands on: the valley's horizon, or the edge of the open land where that is higher
+ * because the road climbs. */
+static double skyline_y;
+
+static void prepare_skyline(void)
+{
+    static uint64_t then;
+    static u16 at;
+    uint64_t now = host_time_ns();
+    double want = HORIZON, dt = (double)(now - then) / 1e9;
+    for (int i = 1; i < nrows && !rows[i].tun; i++)
+        if (rows[i].side[0] == SIDE_OPEN && rows[i].side[1] == SIDE_OPEN && rows[i].sy < want) want = rows[i].sy;
+    if (dt > 0.5 || (u16)(base_pos - at + 100) > 200) skyline_y = want;          /* another place */
+    else skyline_y += (want - skyline_y) * (1 - exp(-dt / 0.12));
+    then = now;
+    at = base_pos;
+}
+
 static void prepare_background(void)
 {
+    prepare_skyline();
     double va = view_deg * M_PI / 180.0;
     bg_sv = sin(va);
     bg_cv = cos(va);
@@ -1336,7 +1359,7 @@ static void prepare_background(void)
     if (amiga.sky) move_clouds();
     /* mountain heights per internal column */
     for (int c = 0; c < RW; c++) {
-        if (amiga.sky || !course_has_mountains()) {     /* AMIGA sky: no mountains */
+        if (amiga.sky || !course_has_mountains() || scenery_horizon()) {   /* AMIGA sky: no mountains */
             far_top[c] = near_top[c] = (float)HORIZON;
             snow[c] = -1e9f;
             continue;
@@ -1392,10 +1415,23 @@ static void valley_row(int oy)
     }
 }
 
+/* The horizon of a Test Drive II scenery: its ring of pictures stands on the horizon and turns with the road. */
+static u32 skyline_at(const AmigaImage *im, double x, double up, u32 behind, float strength)
+{
+    int row = im->h - 1 - (int)up;
+    if (up < 0 || row < 0) return behind;
+    double u = fmod(x - 120.0 + view_deg * (150.0 * M_PI / 180.0), im->w);
+    int cx = (int)(u < 0 ? u + im->w : u);
+    u32 p = im->px[row * im->w + (cx < im->w ? cx : im->w - 1)];
+    return p >> 24 ? blend(behind, p & 0xFFFFFF, strength) : behind;
+}
+
 static void draw_background(int b0, int b1)
 {
     for (int oy = b0 / SSF; oy < b1 / SSF; oy++) valley_row(oy);
     u32 mf = blend(C_MTN_FAR, C_HAZE, 0.2f), mn = C_MTN_NEAR, sn = 0xEAF1F6;
+    const AmigaImage *line = scenery_horizon();
+    float strength = line ? scenery_horizon_at(base_pos) * (amiga.sky ? 1.0f : 0.88f) : 0;
     for (int r = b0; r < b1; r++) {
         if (row_full(r)) continue;
         double yc = row_y(r);
@@ -1417,6 +1453,7 @@ static void draw_background(int b0, int b1)
             } else {
                 u32 cl = amiga.sky ? cloud_at((c + 0.5) / Q, yc) : 0;
                 pc[c] = cl ? cl : sky[r];
+                if (strength > 0) pc[c] = skyline_at(line, (c + 0.5) / Q, skyline_y - yc, pc[c], strength);
             }
         }
     }
@@ -1936,11 +1973,16 @@ static void collect_objects(void)
             add_item(img, OP_OR, 1, 4, false, x, top, k, r->Z, 1.0f);
             add_item(post, OP_OR, 1, 5, true, x - (ps ? ps->hx : 0) * k, top, k, r->Z, 1.0f);
         }
+        const Scenery *th = scenery_at((u16)(base_pos + i));     /* trees, buildings and signs of Test Drive II */
+        if (th) {
+            double x = th->dir < 0 ? r->sx - (1 + th->out) * r->hw : r->sx + (r->wr + th->out) * r->hw;
+            add_image(th->img, 1, 3, x, r->sy, th->size * r->hw, r->Z, r->sy + 1);
+        }
         if (i < 55) {                                            /* cliff-foot pieces, XOR as the original */
             for (int d = 0; d < 2; d++) {
             if (r->side[d] == SIDE_DROP) continue;
             bool open = r->side[d] == SIDE_OPEN;                 /* there only the mounds, further out as well */
-            if (!open && r->rock[d] < 60) continue;
+            if (open ? scenery_loaded() : r->rock[d] < 60) continue;
             u16 pe = DSW((u16)(DS_roadside_pattern + (((u8)((r->cnt + (d ? 0 : 5)) << 1)) & 0x1E)));
             u8 type = (u8)pe, cnt = (u8)(pe >> 8);
             double out = open ? 0.15 + 5.0 * h01((base_pos + i) * 2u + (u32)d) : 0;
@@ -3041,7 +3083,6 @@ void enh_stage_begin(void)
     win_y1 = dash ? 117 : DOS_Y1;
     cloud_view = 1e9;
     cloud_ns = 0;
-    horizon_down = course_has_drops() ? 12 : 1.5;
     active = false;
     sm_valid = false;
     last_ns = 0;

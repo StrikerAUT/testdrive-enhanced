@@ -13,6 +13,7 @@
 #include <string.h>
 
 #include "mem.h"
+#include "scenery.h"
 #include "symbols.h"
 
 #define DS_RECORDS    0x2B70
@@ -55,7 +56,8 @@ static bool tunnel[MAX_UNITS];
 static u8 beside[2][MAX_UNITS];                            /* left, right: SIDE_* */
 static float rock[2][MAX_UNITS];
 static u8 ground[2];
-static bool drops, rocks, mountains;
+static float height[MAX_UNITS];
+static bool rocks, mountains;
 
 /* ---- the files */
 
@@ -458,7 +460,7 @@ static void translate_sides(const u8 *img, int finish)
         beside[0][u] = side & 0x40 ? SIDE_ROCK : side & 0x20 ? SIDE_DROP : SIDE_OPEN;
         beside[1][u] = side & 0x08 ? SIDE_ROCK : side & 0x04 ? SIDE_DROP : SIDE_OPEN;
     }
-    drops = rocks = false;
+    rocks = false;
     for (int d = 0; d < 2; d++) {
         /* where several things change, they do so one unit after the other: only what follows counts */
         for (int u = finish - 2, end = finish; u >= -1; u--) {
@@ -471,7 +473,6 @@ static void translate_sides(const u8 *img, int finish)
         for (int u = 0; u < finish; u++) {
             bool solid = beside[d][u] == SIDE_ROCK || tunnel[u];
             if (beside[d][u] == SIDE_ROCK) rocks = true;
-            if (u >= 30 && beside[d][u] == SIDE_DROP && beside[d][u - 30] == SIDE_DROP) drops = true;
             if (!solid) from = u + 1;
             float n = (float)(u - from + 1);
             rock[d][u] = !solid ? 0 : from == 0 || n > 30 ? ROCK_HIGH : 4 * n + 0.5f * n * n;
@@ -486,6 +487,16 @@ static void translate_sides(const u8 *img, int finish)
         }
         ground[d] = img[T_COLOURS + d * 4 + 2] & 0x0F;
     }
+    /* the valley opens before the road comes to it, and closes after it */
+    for (int u = 0; u < finish; u++) height[u] = 0;
+    for (int d = 0; d < 2; d++)
+        for (int u = 0, n = 0; u < finish; u++) {
+            n = beside[d][u] == SIDE_DROP || tunnel[u] ? n + 1 : 0;
+            for (int k = 0; n == 30 && k < 30; k++) height[u - k] = 1;
+            if (n > 30) height[u] = 1;
+        }
+    for (int u = 1; u < finish; u++) height[u] = SDL_max(height[u], height[u - 1] - 1 / 70.0f);
+    for (int u = finish - 2; u >= 0; u--) height[u] = SDL_max(height[u], height[u + 1] - 1 / 70.0f);
     mountains = !img[T_NO_MOUNTAIN];
 }
 
@@ -493,6 +504,7 @@ void course_stage_begin(int stage)
 {
     keep_own();
     translated = false;
+    scenery_stage_none();
     if (selected != COURSE_MOUNTAIN) {
         u8 *img = load_stage(COURSE[selected].file[stage]);
         if (img) {
@@ -501,8 +513,9 @@ void course_stage_begin(int stage)
             translate_objects(img, units);
             translate_width(img, units);
             translate_sides(img, units);
-            SDL_free(img);
             translated = true;
+            scenery_stage_begin(selected, stage, img, units, DS_TD2_ROAD + 1 + PREFIX);
+            SDL_free(img);
             return;
         }
         selected = COURSE_MOUNTAIN;                        /* the file went away since the menu */
@@ -552,7 +565,7 @@ float course_rock(u16 pos, int dir)
 }
 
 u8   course_ground(int dir) { return ground[dir > 0]; }
-bool course_has_drops(void) { return !translated || drops; }
+float course_height(u16 pos) { return translated ? height[near_unit(pos)] : 1; }
 bool course_has_rock(void) { return !translated || rocks; }
 bool course_has_mountains(void) { return !translated || mountains; }
 
