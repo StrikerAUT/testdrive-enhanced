@@ -27,7 +27,7 @@ static void centred(const char *s, s16 x0, s16 x1, s16 y)
     gfx_draw_text(s, (s16)((x0 + x1 + 1 - (int)strlen(s) * 8) / 2), y);
 }
 
-/* The road from above, its stages in turns of two colours, a mark where each ends. */
+/* The way of the road, its stages in turns of two colours, a mark where each ends. */
 static void draw_map(int c)
 {
     static float x[POINTS], y[POINTS];
@@ -51,7 +51,7 @@ static void draw_map(int c)
         if (y[i] > hy) hy = y[i];
     }
     const float w = MAP_X1 - MAP_X0 - 16, h = MAP_Y1 - MAP_Y0 - 16;
-    float sx = w / (hx - lx + 1), sy = h / (hy - ly + 1), s = sx < sy ? sx : sy;
+    float sx = w / (hx - lx + 0.01f), sy = h / (hy - ly + 0.01f), s = sx < sy ? sx : sy;
     float ox = MAP_X0 + 8 + (w - (hx - lx) * s) / 2, oy = MAP_Y0 + 8 + (h - (hy - ly) * s) / 2;
     s16 px = 0, py = 0;
     for (int pass = 0; pass < 2; pass++)

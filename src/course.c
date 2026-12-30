@@ -250,11 +250,69 @@ int course_length(int c)
 
 bool course_available(int c) { return c >= 0 && c < COURSES && course_length(c) > 0; }
 
+/* Where the sceneries with real places run, as {stage, latitude, longitude}: the bends of a road do not add up to the
+ * way across a country. California and the coast, the Weser hills and the Okertal in North Germany follow the place
+ * names on the road signs; Europe's signs name only the countries, and three stages of North Germany have no places. */
+typedef struct { u8 stage; float lat, lon; } Place;
+static const Place CALIFORNIA[] = {
+    { 0, 42.00f, -124.21f }, { 0, 41.76f, -124.20f }, { 0, 41.53f, -124.04f },                       /* Crescent City */
+    { 1, 41.06f, -124.14f }, { 1, 40.80f, -124.16f },                                               /* Eureka */
+    { 2, 40.60f, -124.15f }, { 2, 40.10f, -123.79f }, { 2, 39.74f, -123.82f },                       /* Rockport */
+    { 3, 39.45f, -123.81f }, { 3, 39.31f, -123.80f }, { 3, 38.95f, -123.72f }, { 3, 38.51f, -123.24f },
+    { 3, 38.33f, -123.05f }, { 3, 37.91f, -122.55f },                                               /* Mill Valley */
+    { 4, 37.61f, -122.49f }, { 4, 37.46f, -122.43f }, { 4, 36.97f, -122.03f }, { 4, 36.80f, -121.79f },
+    { 4, 36.60f, -121.89f }, { 4, 36.56f, -121.92f },                                               /* Carmel */
+    { 5, 36.27f, -121.81f }, { 5, 36.02f, -121.55f }, { 5, 35.64f, -121.19f }, { 5, 35.37f, -120.85f },
+    { 5, 35.28f, -120.66f }, { 5, 34.47f, -120.23f }, { 5, 34.42f, -119.70f },                       /* Santa Barbara */
+    { 6, 34.28f, -119.29f }, { 6, 34.03f, -118.68f }, { 6, 34.02f, -118.49f }, { 6, 33.85f, -118.39f },
+    { 6, 33.77f, -118.19f }, { 6, 33.50f, -117.66f }, { 6, 32.83f, -117.27f }, { 6, 32.72f, -117.16f },
+    { 6, 32.55f, -117.04f },                                                                        /* San Ysidro */
+};
+static const Place EUROPE[] = {
+    { 0, 52.37f, 4.90f }, { 0, 52.09f, 5.12f }, { 0, 51.98f, 5.91f },                                /* Holland */
+    { 1, 50.94f, 6.96f }, { 1, 50.11f, 8.68f }, { 1, 49.00f, 8.40f }, { 1, 47.56f, 7.59f },          /* Germany */
+    { 2, 47.05f, 8.31f }, { 2, 46.56f, 8.57f }, { 2, 45.83f, 9.03f },                                /* Switzerland */
+    { 3, 45.46f, 9.19f }, { 3, 44.41f, 8.93f }, { 3, 43.79f, 7.61f },                                /* Italy */
+    { 4, 43.70f, 7.27f }, { 4, 43.30f, 5.37f }, { 4, 43.61f, 3.88f }, { 4, 42.69f, 2.90f },          /* France */
+    { 5, 41.98f, 2.82f }, { 5, 41.70f, 2.85f }, { 5, 41.39f, 2.17f },                                /* Costa Brava */
+};
+static const Place GERMANY[] = {
+    { 0, 53.95f, 14.10f }, { 0, 54.31f, 13.09f }, { 0, 54.44f, 12.68f }, { 0, 54.18f, 12.08f },      /* Usedom */
+    { 0, 54.15f, 11.75f }, { 0, 53.99f, 11.20f }, { 0, 53.96f, 10.87f }, { 0, 54.02f, 10.75f },
+    { 0, 54.15f, 10.96f }, { 0, 54.44f, 11.19f }, { 0, 54.42f, 10.17f }, { 0, 54.66f, 9.93f },       /* Kappeln */
+    { 1, 53.55f, 9.99f },
+    { 2, 53.08f, 8.80f }, { 2, 52.40f, 8.60f },                                                      /* Weser */
+    { 3, 52.09f, 8.75f }, { 3, 51.99f, 9.25f }, { 3, 51.97f, 9.52f }, { 3, 51.53f, 9.93f },          /* Goettingen */
+    { 4, 51.51f, 10.26f }, { 4, 51.73f, 10.61f },
+    { 5, 51.85f, 10.47f }, { 5, 51.95f, 10.45f },                                                    /* Okertal */
+    { 6, 52.27f, 10.52f }, { 6, 52.37f, 9.73f },
+};
+static const struct { const Place *p; int n; } ROUTE[COURSES] = {
+    [COURSE_CALIFORNIA] = { CALIFORNIA, SDL_arraysize(CALIFORNIA) },
+    [COURSE_EUROPE] = { EUROPE, SDL_arraysize(EUROPE) },
+    [COURSE_GERMANY] = { GERMANY, SDL_arraysize(GERMANY) },
+};
+
 int course_outline(int c, float *x, float *y, u8 *stage, int max)
 {
     int total = course_length(c), n = 0, u = 0;
     double head = 0, px = 0, py = 0;
     if (!total || max < 2) return 0;
+    const Place *p = ROUTE[c].p;
+    if (p) {
+        double wide = cos(p[ROUTE[c].n / 2].lat * SDL_PI_D / 180.0);
+        for (int i = 0; i < ROUTE[c].n && n + 1 < max; i++) {
+            if (i && p[i].stage != p[i - 1].stage) {       /* a stage begins where the last one ended */
+                x[n] = x[n - 1];
+                y[n] = y[n - 1];
+                stage[n++] = p[i].stage;
+            }
+            x[n] = (float)(p[i].lon * wide);
+            y[n] = -p[i].lat;
+            stage[n++] = p[i].stage;
+        }
+        return n;
+    }
     keep_own();
     int step = total / (max - 1) + 1;
     for (int s = 0; s < COURSE[c].stages; s++) {
@@ -269,7 +327,8 @@ int course_outline(int c, float *x, float *y, u8 *stage, int max)
                 y[n] = (float)py;
                 stage[n++] = (u8)s;
             }
-            head += (s8)rec[(road[i] & 0x7F) * 4 + 1] / 16.0 * SDL_PI_D / 180.0;    /* gentler than the road: a map */
+            head += (s8)rec[(road[i] & 0x7F) * 4 + 1] / 16.0 * SDL_PI_D / 180.0;    /* a sketch: gentler, */
+            head *= 1 - 1 / 400.0;                         /* and it keeps going the same way on the whole */
             px += sin(head);
             py -= cos(head);
         }
