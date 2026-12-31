@@ -373,7 +373,10 @@ const u32 *amiga_dash_layer(void)
     for (int y = DASH_TOP; y < 200; y++)
         for (int x = 0; x < 320; x++) layer[y * 320 + x] = 0xFF000000u | amiga_rgb(dp[ix[y * 320 + x] & 31]);
 
-    for (int x = 0; x < 320; x++) layer[DASH_TOP * 320 + x] = layer[(DASH_TOP + 1) * 320 + x];
+    /* the first row is empty in the pictures of the Countach and the F40: there the next one is seen twice */
+    const u8 *first = pic->index + DASH_TOP * 320;
+    if (memcmp(first, first + 1, 319) == 0)
+        for (int x = 0; x < 320; x++) layer[DASH_TOP * 320 + x] = layer[(DASH_TOP + 1) * 320 + x];
     /* needles (update_gauges 0x20AF4, draw_needle 0x1F2EA): pivot +170 / +16E, tips +328 / +17A */
     if (!digital) {
         u16 r = rpm > DSW(CAR(0x002)) ? DSW(CAR(0x002)) : rpm;
