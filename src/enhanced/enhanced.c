@@ -21,14 +21,18 @@
  * was presented (VRAM compared against a snapshot taken at that moment).
  */
 #include "enhanced.h"
-#include "../amiga/ahost.h"
 #include "enh_amiga_dash.h"
 #include "enh_hood.h"
 #include "jeep.h"
+#include "police.h"
 #include "rx7_driver.h"
 #include "../amiga_opts.h"
 #include "../amiga/abridge.h"
 #include "../course.h"
+#include "../crash_sound.h"
+#include "../euro_truck.h"
+#include "../audi.h"
+#include "../log_truck_ega.h"
 #include "../scenery.h"
 #include "../host.h"
 #include "../symbols.h"
@@ -202,7 +206,7 @@ static double noise2(double x, double y, u32 seed)
 /* wr: the right half of the road as a multiple of the left (1 = the usual road; Amiga wide roads up to 2) */
 /* tun: the road unit in front of the row lies in a tunnel; light: how bright it is there, 1 = daylight */
 typedef struct { double Z, X, Y, sx, sy, hw, wr; u8 obj, cnt; bool tun; float light;
-                 u8 side[2]; float rock[2]; } Row;         /* left, right of the unit in front (../course.h) */
+                 u8 side[2]; float rock[2], shore; } Row;         /* left, right of the unit in front (../course.h) */
 
 static Row      rows[NROWS + 1];
 static int      nrows = NROWS;             /* rows in use: the Amiga projection reaches the haze in fewer */
@@ -402,6 +406,8 @@ static void row_sides(Row *r, u16 pos)
         r->side[d] = (u8)course_side(pos, d ? 1 : -1);
         r->rock[d] = course_rock(pos, d ? 1 : -1);
     }
+    r->shore = course_shore(pos);
+    if (r->shore < NO_SEA) r->shore *= (float)(0.8 + 0.4 * noise1(pos / 9.0, 1L << 20, 0x5EA));   /* a winding coast */
 }
 static float light_at(u16 pos);              /* in a tunnel (below) */
 
@@ -665,13 +671,43 @@ static const Land *land_of(int dir)
     return c == 2 ? &GREEN : c == 14 ? &SAND : &BROWN;
 }
 
+/* Water on a scanline from x0 to x1: patches of light on it that come and go. */
+#define C_WATER 0x2F78AE
+#define SAND_W  0.3                            /* the beach, in half-widths of the road */
+static double water_time;                      /* seconds */
+static void water(int r, double x0, double x1, double cx, double hw, double s, u16 pos, double z)
+{
+    float zf = (float)z;
+    if (x0 >= x1) return;
+    if (z < 1500) {
+        double lens = sqrt(4 * s * (1 - s) + 1e-9);
+        for (u32 k = 0; k < 7; k++) {
+            u32 seed = pos * 16u + k + 0x3A7E0000u;
+            double u = h01(seed) * 2 - 1, w = (0.1 + 0.5 * h01(seed ^ 0x5A5A00)) * lens * hw;
+            double x = cx + hw * (u < 0 ? -1 : 1) * (1.2 + 16.0 * u * u), a = x - w, b = x + w;
+            float on = (float)(0.5 + 0.5 * sin(water_time * (1.2 + h01(seed ^ 0x77)) + 6.28 * h01(seed ^ 0x1234)));
+            if (a < x0) a = x0;
+            if (b > x1) b = x1;
+            if (a < b) span(r, a, b, hazed(blend(C_WATER, k & 1 ? 0x8FC4DE : 0x235F92, 0.25f + 0.45f * on), z), 1, zf);
+        }
+    }
+    span(r, x0, x1, hazed(C_WATER, z), 1, zf);
+}
+
 /* Beside the road at a scanline, `out` the shoulder's edge: level ground with patches of darker and lighter growth, which
  * give it something that passes by. s: 1 at the near end of the unit, 0 at the far one. */
-static void open_ground(int r, int dir, double out, double cx, double hw, double s, u8 cnt, u16 pos, double z)
+static void open_ground(int r, int dir, double out, double cx, double hw, double s, u8 cnt, u16 pos, double z, double shore)
 {
     const Land *l = land_of(dir);
     float zf = (float)z;
     u32 base = (cnt >> 1) & 1 ? l->a : l->b;
+    if (shore < NO_SEA && dir > 0) {                       /* the sea, its surf and the beach */
+        double sea = out + shore * hw, surf = 0.05 * hw * (1 + 0.6 * sin(water_time * 0.9 + pos * 0.35));
+        double beach = shore * 0.6 < SAND_W ? shore * 0.6 : SAND_W;
+        water(r, sea, 1e6, cx, hw, s, pos, z);
+        span(r, sea - surf, sea, hazed(0xEAF4F4, z), 1, zf);
+        span(r, sea - beach * hw, sea, hazed((cnt >> 1) & 1 ? 0xDCC890 : 0xD4BF86, z), 1, zf);
+    }
     if (z < 900) {
         double lens = sqrt(4 * s * (1 - s) + 1e-9);
         for (u32 k = 0; k < 4; k++) {
@@ -686,6 +722,22 @@ static void open_ground(int r, int dir, double out, double cx, double hw, double
     else span(r, -1e6, out, c, 1, zf);
 }
 
+/* The deck of a bridge ends at the shoulders; the river lies below it, from side to side of the picture. */
+#define RIVER_DOWN 14.0                        /* Y units */
+static void river(const Row *a, const Row *b, u16 pos, int b0, int b1)
+{
+    double ya = a->sy + 180.0 * RIVER_DOWN / a->Z, yb = b->sy + 180.0 * RIVER_DOWN / b->Z;
+    if (ya <= yb + 1e-9) return;
+    int r0 = ss_row(yb), r1 = ss_row(ya);
+    if (r0 < b0) r0 = b0;
+    if (r1 > b1) r1 = b1;
+    for (int r = r0; r < r1; r++) {
+        if (row_full(r)) continue;
+        double s = (row_y(r) - yb) / (ya - yb), z = 1.0 / (1.0 / b->Z + (1.0 / a->Z - 1.0 / b->Z) * s);
+        water(r, -1e6, 1e6, b->sx + (a->sx - b->sx) * s, b->hw + (a->hw - b->hw) * s, s, pos, z);
+    }
+}
+
 static void road_surface(const Row *a, const Row *b, u8 cnt, u16 pos, u32 cliff, int b0, int b1)
 {
     if (a->sy <= b->sy + 1e-9) return;              /* seen from behind (past a crest) */
@@ -693,6 +745,7 @@ static void road_surface(const Row *a, const Row *b, u8 cnt, u16 pos, u32 cliff,
     if (r0 < b0) r0 = b0;
     if (r1 > b1) r1 = b1;
     bool wide = b->wr > AMIGA_LANE_MARKS / (double)AMIGA_HALF_NORMAL;
+    bool stop = course_translated() && (pos == course_stop_from() || pos == course_stop_to());   /* the station's lines */
     bool alt = (cnt >> 1) & 1, dash = !(cnt & 4) || wide, lane = wide && !(cnt & 4);
     for (int r = r0; r < r1; r++) {
         if (row_full(r)) continue;
@@ -711,15 +764,16 @@ static void road_surface(const Row *a, const Row *b, u8 cnt, u16 pos, u32 cliff,
             road = lit(alt ? 0x34332F : 0x3C3B36, b->light);
             shld = lit(alt ? C_SHLD_B : C_SHLD_A, b->light);
         }
+        if (stop && (z - b->Z) / (a->Z - b->Z) < 0.5) span(r, cx - hw, cx + hr, mark, 7, zf);
         if (dash) span(r, cx - dw, cx + dw, mark, 7, zf);
         if (lane) span(r, cx + hw - dw, cx + hw + dw, mark, 7, zf);
         span(r, cx - 1.25 * hw, cx - hw, shld, 1, zf);
         span(r, cx - hw, cx + hr, road, 0, zf);
         span(r, cx + hr, cx + hr + 0.25 * hw, shld, 1, zf);
         if (b->tun) continue;
-        if (b->side[1] == SIDE_OPEN) open_ground(r, 1, cx + hr + 0.25 * hw, cx, hw, s, cnt, pos, z);
+        if (b->side[1] == SIDE_OPEN) open_ground(r, 1, cx + hr + 0.25 * hw, cx, hw, s, cnt, pos, z, a->shore < NO_SEA && b->shore < NO_SEA ? b->shore + (a->shore - b->shore) * s : b->shore);
         else if (b->side[1] == SIDE_ROCK && !(row_claimed[r] & 2)) span(r, cx + hr + 0.25 * hw, 1e6, hazed(cliff, z), 2, zf);
-        if (b->side[0] == SIDE_OPEN) open_ground(r, -1, cx - 1.25 * hw, cx, hw, s, cnt, pos, z);
+        if (b->side[0] == SIDE_OPEN) open_ground(r, -1, cx - 1.25 * hw, cx, hw, s, cnt, pos, z, NO_SEA);
         else if (b->side[0] == SIDE_ROCK && !(row_claimed[r] & 1)) span(r, -1e6, cx - 1.25 * hw, hazed(cliff, z), 2, zf);
         row_claimed[r] = 3;
     }
@@ -940,6 +994,32 @@ static void flat_piece(const Corner q[4], u32 c, int b0, int b1)
     }
 }
 
+/* A bridge's railing between the rows a (near) and b (far): two rails on posts, a pillar at each end. */
+#define RAIL_H 8.0
+static void upright(const Row *w, double x, double half, double top, u32 c, int b0, int b1)
+{
+    double iz = 1.0 / w->Z, dx = 150.0 * half * iz, y0 = w->sy + 180.0 * 2 * iz, y1 = w->sy - 180.0 * top * iz;
+    Corner q[4] = { { x - dx, y0, iz }, { x - dx, y1, iz }, { x + dx, y1, iz }, { x + dx, y0, iz } };
+    flat_piece(q, hazed(c, w->Z), b0, b1);
+}
+
+static void railing(const Row *a, const Row *b, bool begins, bool ends, int b0, int b1)
+{
+    static const struct { double lo, hi; u32 c; } BAR[3] = {
+        { RAIL_H - 1.2, RAIL_H, 0xE3E6E4 }, { RAIL_H / 2 - 0.5, RAIL_H / 2 + 0.5, 0xB9BEBD }, { -2.5, 0.8, 0x8F8B82 },
+    };
+    for (int d = 0; d < 2; d++) {
+        double xa = road_edge(a, d ? 1 : -1), xb = road_edge(b, d ? 1 : -1), za = 180.0 / a->Z, zb = 180.0 / b->Z;
+        if (begins) upright(a, xa, 3, RAIL_H + 2.5, 0xA8A398, b0, b1);
+        for (int i = 0; i < 3; i++) {
+            Corner q[4] = { { xa, a->sy - BAR[i].lo * za, 1 / a->Z }, { xa, a->sy - BAR[i].hi * za, 1 / a->Z },
+                            { xb, b->sy - BAR[i].hi * zb, 1 / b->Z }, { xb, b->sy - BAR[i].lo * zb, 1 / b->Z } };
+            flat_piece(q, hazed(BAR[i].c, b->Z), b0, b1);
+        }
+        upright(b, xb, ends ? 3 : 0.8, ends ? RAIL_H + 2.5 : RAIL_H, ends ? 0xA8A398 : 0xCDD1CF, b0, b1);
+    }
+}
+
 /* Walls, leaning walls, ceiling and lamp between the rows a (near) and b (far). */
 static void tunnel_shell(const Row *a, const Row *b, u16 pos, int b0, int b1)
 {
@@ -1010,12 +1090,15 @@ static Hole hole_at(const Row *r) { return (Hole){ r->sx, r->sy, r->hw, r->wr, 1
 
 /* AMIGA: the art of Pics/Road.Shp in the road palette (drive_scene.md §4.11), fetched at stage start. */
 #define ROAD_SHP "Pics/Road.Shp"
-static const AmigaImage *am_clf0, *am_cloud[4], *am_pol[5], *am_pst[4], *am_sign[16][5], *am_car[20];
+#define PIC_LOGS      20
+#define PIC_AUDI      22
+#define PIC_TD2       24
+static const AmigaImage *am_clf0, *am_cloud[4], *am_pol[5], *am_pst[4], *am_sign[16][5], *am_car[PIC_TD2 + 2 * SCENERY_CARS];
 static u32 am_cliff_rgb;
 /* Pixels of am_car per pixel of the DOS game's largest picture. 10, 11: the yellow RX-7's front and back; from
  * CAR_COP the police car's back (+ 1: lights flashing, + 2: braking), from CAR_COP_FRONT its front (+ 1: flashing);
- * PIC_JEEP the Jeep's front, + 1: its back. */
-static double am_car_detail[20];
+ * PIC_JEEP the Jeep's front, + 1: its back; PIC_LOGS our own lorry with logs, PIC_AUDI our Audi 100, the same; from PIC_TD2 the traffic of Test Drive II, front and back. */
+static double am_car_detail[PIC_TD2 + 2 * SCENERY_CARS];
 #define CAR_COP       12
 #define CAR_COP_FRONT 16
 #define PIC_JEEP      18
@@ -1071,17 +1154,92 @@ static const AmigaImage *rx7_make(const AmigaImage *rx7, bool back, bool yellow)
 #define JEEP_PX     6
 #define JEEP_PY     5
 #define JEEP_DETAIL (JEEP_W * JEEP_PX / 94.0)               /* 94 px wide with its mirrors, the Amiga's sedan is 96 */
-static const AmigaImage *jeep_make(bool back)
+/* The colour character of a pixel, with the tyres rolling: the blocks of their tread are blurred into the grooves along
+ * them. Drawn as they are, always in the same place, the car would seem to float over the road; so they are drawn only
+ * when it stands (enh_cars_stand). */
+static int jeep_pixel(bool back, int x, int y)
+{
+    static const char GROOVES[] = "&\')\'$\')\'$\')\'&&";      /* from the outside of a tyre to its inside */
+    int left = x - 4, right = (back ? 102 : 103) - x, in = left < right ? left : right, wide;
+    if (back) wide = y < 84 ? 0 : left < right ? 14 : 13;
+    else wide = y < 72 ? 0 : y < 76 ? 3 : y == 76 ? 5 : y == 77 ? 10 : y == 78 ? 11 : 13;       /* the bumper is in front of the upper part */
+    return in >= 0 && in < wide && y < JEEP_H - 1 ? GROOVES[in] : JEEP[back][y][x];
+}
+
+/* The lorry with logs of the PC version, in the 16 colours of the EGA. */
+static const AmigaImage *ega_logs_make(bool back)
 {
     static AmigaImage made[2];
     AmigaImage *im = &made[back];
+    if (im->px) return im;
+    const int w = back ? LOG_EGA_BACK_W : LOG_EGA_FRONT_W;
+    u32 *px = malloc((size_t)w * LOG_EGA_H * sizeof *px);
+    if (!px) return NULL;
+    for (int y = 0; y < LOG_EGA_H; y++)
+        for (int x = 0; x < w; x++) {
+            char c = back ? LOG_EGA_BACK[y][x] : LOG_EGA_FRONT[y][x];
+            px[y * w + x] = c == '.' ? 0 : 0xFF000000u | ega_rgb[c <= '9' ? c - '0' : c - 'A' + 10];
+        }
+    *im = (AmigaImage){ .w = w, .h = LOG_EGA_H, .hx = w / 2, .hy = LOG_EGA_H - 1, .px = px };
+    return im;
+}
+
+/* A drawing of ours in the colours of either version: back and ega choose one of the four pictures of made. */
+static const AmigaImage *drawing_make(AmigaImage made[2][2], bool back, bool ega, int w, int h, const char *rows,
+                                      const char *chars, const Drawn *rgb)
+{
+    AmigaImage *im = &made[ega][back];
+    if (im->px) return im;
+    u32 *px = malloc((size_t)w * h * sizeof *px);
+    if (!px) return NULL;
+    for (int y = 0; y < h; y++)
+        for (int x = 0; x < w; x++) {
+            char c = rows[y * (w + 1) + x];
+            int k = c == '.' ? -1 : (int)(strchr(chars, c) - chars);
+            px[y * w + x] = k < 0 ? 0 : 0xFF000000u | (ega ? ega_rgb[rgb[k].ega[(x + y) & 1]] : rgb[k].amiga);
+        }
+    *im = (AmigaImage){ .w = w, .h = h, .hx = w / 2, .hy = h - 1, .px = px };
+    return im;
+}
+
+/* The European one. */
+static const AmigaImage *euro_logs_make(bool back, bool ega)
+{
+    static AmigaImage made[2][2];
+    return drawing_make(made, back, ega, EURO_TRUCK_W, EURO_TRUCK_H, EURO_TRUCK[back][0], EURO_TRUCK_CHARS, EURO_TRUCK_RGB);
+}
+
+/* Its tyres roll like the Jeep's (jeep_pixel). */
+static const AmigaImage *audi_make(bool back, bool ega, bool stands)
+{
+    static AmigaImage made[2][2][2];
+    AmigaImage *im = &made[stands][ega][back];
+    if (im->px) return im;
+    const int w = AUDI_W * AUDI_PX, h = AUDI_H * AUDI_PY;
+    u32 *px = malloc((size_t)w * h * sizeof *px);
+    if (!px) return NULL;
+    for (int y = 0; y < h; y++)
+        for (int x = 0; x < w; x++) {
+            int ax = x / AUDI_PX, ay = y / AUDI_PY;
+            char c = AUDI[stands][back][ay][ax];
+            const Drawn *d = c == '.' ? NULL : &AUDI_RGB[strchr(AUDI_CHARS, c) - AUDI_CHARS];
+            px[y * w + x] = !d ? 0 : 0xFF000000u | (ega ? ega_rgb[d->ega[(ax / AUDI_CELL + ay / AUDI_CELL) & 1]] : d->amiga);
+        }
+    *im = (AmigaImage){ .w = w, .h = h, .hx = w / 2, .hy = (int)(h - AUDI_DETAIL), .px = px };
+    return im;
+}
+
+static const AmigaImage *jeep_make(bool back, bool stands)
+{
+    static AmigaImage made[2][2];
+    AmigaImage *im = &made[stands][back];
     if (im->px) return im;
     int w = JEEP_W * JEEP_PX, h = JEEP_H * JEEP_PY;
     u32 *px = malloc((size_t)w * h * sizeof *px);
     if (!px) return NULL;
     for (int y = 0; y < h; y++)
         for (int x = 0; x < w; x++) {
-            int c = JEEP[back][y / JEEP_PY][x / JEEP_PX];
+            int jx = x / JEEP_PX, jy = y / JEEP_PY, c = stands ? JEEP[back][jy][jx] : jeep_pixel(back, jx, jy);
             px[y * w + x] = c == '.' ? 0 : 0xFF000000u | JEEP_RGB[c - '#' - (c > '.') - (c > '?') - (c > '\\')];
         }
     *im = (AmigaImage){ .w = w, .h = h, .hx = w / 2, .hy = (int)(h - JEEP_DETAIL), .px = px };
@@ -1130,13 +1288,18 @@ static void amiga_cop_load(void)
     }
 }
 
-bool enh_cop_amiga(void) { return am_car[CAR_COP] && sim_amiga_cop_art() == CAR_AMIGA; }
+bool enh_traffic_pictures(void) { return amiga.vehicles || scenery_cars() || course_own_logs() || course_rare_logs(DSS(DS_g_stage)); }
+
+bool enh_cop_amiga(void) { return am_car[CAR_COP] && (police_country() != POLICE_US || sim_amiga_cop_art() == CAR_AMIGA); }
 
 /* The picture (index into am_car) of a car of a type with a CAR_ART look; -1: the EGA one. */
 static int car_picture(int type, int art)
 {
     if (type == MIRROR_COP || type == MIRROR_COP + 1) return am_car[CAR_COP] ? CAR_COP_FRONT + type - MIRROR_COP : -1;
-    if (art == CAR_EGA || type > 9) return -1;
+    if (type <= 9 && art >= CAR_TD2 && art < CAR_TD2 + scenery_cars()) return PIC_TD2 + 2 * (art - CAR_TD2) + type / 5;
+    if (type <= 9 && art == CAR_LOGS) return am_car[PIC_LOGS + type / 5] ? PIC_LOGS + type / 5 : -1;
+    if (type <= 9 && art == CAR_AUDI) return am_car[PIC_AUDI + type / 5] ? PIC_AUDI + type / 5 : -1;
+    if (!amiga.vehicles || art == CAR_EGA || type > 9) return -1;
     if (art == CAR_JEEP && am_car[PIC_JEEP + type / 5]) return PIC_JEEP + type / 5;
     if (art == CAR_YELLOW && type % 5 == 1 && am_car[10 + type / 5]) return 10 + type / 5;
     return am_car[type] ? type : -1;
@@ -1144,12 +1307,29 @@ static int car_picture(int type, int art)
 
 static void amiga_art_load(void)
 {
+    bool europe = police_stage_begin() != POLICE_US;
     am_clf0 = NULL;
     memset(am_cloud, 0, sizeof am_cloud);
     memset(am_pol, 0, sizeof am_pol);
     memset(am_pst, 0, sizeof am_pst);
     memset(am_sign, 0, sizeof am_sign);
     memset(am_car, 0, sizeof am_car);
+    for (int i = 0; i < 2 * scenery_cars(); i++) {         /* Test Drive II's courses have their own cars */
+        am_car[PIC_TD2 + i] = scenery_car(i / 2, i & 1);
+        am_car_detail[PIC_TD2 + i] = 0.9;
+    }
+    for (int i = 0; i < 2 && (course_own_logs() || course_rare_logs(DSS(DS_g_stage))); i++) {
+        am_car[PIC_LOGS + i] = course_euro_logs() ? euro_logs_make(i, !amiga.vehicles) : ega_logs_make(i);
+        am_car_detail[PIC_LOGS + i] = 0.9;
+    }
+    for (int i = 0; i < 2 && course_audi(); i++) {
+        am_car[PIC_AUDI + i] = audi_make(i, !amiga.vehicles, false);
+        am_car_detail[PIC_AUDI + i] = AUDI_DETAIL;
+    }
+    for (int i = 0; i < POLICE_PICS && europe; i++) {      /* the police of its countries */
+        am_car[CAR_COP + i] = police_picture(i);
+        am_car_detail[CAR_COP + i] = POLICE_DETAIL;
+    }
     if (!amiga_ready()) return;
     char n[5];
     if (amiga.cliffs) {
@@ -1183,10 +1363,10 @@ static void amiga_art_load(void)
         const AmigaImage *red = rx7_make(am_car[1], false, false);
         if (red) { am_car[1] = red; am_car_detail[1] = RX7_DETAIL; }
         for (int i = 0; i < 2; i++) {
-            am_car[PIC_JEEP + i] = jeep_make(i);
+            am_car[PIC_JEEP + i] = jeep_make(i, false);
             am_car_detail[PIC_JEEP + i] = JEEP_DETAIL;
         }
-        amiga_cop_load();
+        if (!europe) amiga_cop_load();
     }
     if (amiga.signs) {
         static const char *const SIGNS[16] = { NULL, NULL, "rtn", "ltn", "twt", "sp3", "sp5", "sp6",
@@ -1272,9 +1452,12 @@ static void draw_road(int b0, int b1)
         }
         in = false;
         hole = NULL;
+        bool rail = b->side[0] == SIDE_RAIL;
+        if (rail) railing(a, b, a->side[0] != SIDE_RAIL, i + 2 <= nrows && b[1].side[0] != SIDE_RAIL, b0, b1);
         road_surface(a, b, b->cnt, (u16)(base_pos + i), cliff_colour, b0, b1);
+        if (rail) river(a, b, (u16)(base_pos + i), b0, b1);
         for (int d = 0; d < 2; d++)
-            if (i > 0 && !a->tun && a->side[d] == SIDE_DROP && b->side[d] != SIDE_DROP)
+            if (i > 0 && !a->tun && a->side[d] >= SIDE_DROP && b->side[d] < SIDE_DROP)
                 front_face(a, d ? 1 : -1, b->side[d] == SIDE_ROCK ? cliff_colour : hill_colour(d ? 1 : -1), b0, b1);
         road_sides(a, b, i == 0, b0, b1);
     }
@@ -1337,6 +1520,7 @@ static double skyline_y;
 
 static void prepare_skyline(void)
 {
+    water_time = fmod((double)host_time_ns() / 1e9, 3600.0);
     static uint64_t then;
     static u16 at;
     uint64_t now = host_time_ns();
@@ -1613,7 +1797,7 @@ typedef struct {
     u32 *mip[SPR_MIPS + 1];                /* [0] = the image premultiplied */
 } AmImg;
 
-#define AMIMG_CACHE 128
+#define AMIMG_CACHE 256
 static AmImg amimg[AMIMG_CACHE];
 static int namimg;
 
@@ -2020,7 +2204,7 @@ static void collect_objects(void)
         double x = screen_x(Xl, Z), y = screen_y(Y, Z);
         /* AMIGA vehicles: the Amiga's largest pictures are the size of the DOS ones, their hot spot a row higher */
         u16 type = (u16)(DSW((u16)(si + 6)) / 40);
-        int pic = amiga.vehicles ? car_picture(type, DSW((u16)(si + CAR_ART))) : -1;
+        int pic = car_picture(type, DSW((u16)(si + CAR_ART)));
         if (pic >= 0) {
             double ka = traffic_k(Z, TRAFFIC_TOP);
             Item *it = add_image(am_car[pic], 1, 3, x, y - ka, ka / am_car_detail[pic], Z, y);
@@ -2047,7 +2231,7 @@ static void collect_objects(void)
             u16 e = (u16)(0x132B + ts);
             double k = traffic_k(Z, ts);
             double x = screen_x(Xc, Z), y = screen_y(Y, Z);
-            if (amiga.vehicles && enh_cop_amiga()) {       /* AMIGA vehicles */
+            if (enh_cop_amiga()) {                         /* AMIGA vehicles, or the police of Europe */
                 double ka = traffic_k(Z, TRAFFIC_TOP);
                 bool flash = !(DSB(DS_g_stageTime) & 8), waits = DSB(DS_cop_timer) != 0;
                 bool brake = (cs == 5 && !waits) || (cs == 6 && waits);      /* slowing down, or stopped */
@@ -2389,6 +2573,7 @@ typedef struct {
     double least;                           /* the height in px it is never smaller than */
     double aspect;                          /* the part of its true width it is at least seen with, if there is room */
     u32 paint;
+    bool left;                              /* on the wall on the left */
     u16 unit;                               /* where it is; 0: nowhere */
     /* for the frame being drawn (plan_graffiti) */
     bool drawn;
@@ -2396,7 +2581,8 @@ typedef struct {
                                              * the car; height in px; the part of the screen it can be on */
     float alpha, shown;                     /* shown: 0..1, how far it has faded in */
 } Graffiti;
-enum { GRAF_SMILEY, GRAF_WRITING, GRAF_GRANDMA, GRAF_WAY, GRAF_WIMPS, GRAF_SMILE, GRAF_SEEYOU, GRAF_FLAG, GRAF_N };
+enum { GRAF_SMILEY, GRAF_WRITING, GRAF_GRANDMA, GRAF_WAY, GRAF_WIMPS, GRAF_SMILE, GRAF_SEEYOU, GRAF_FLAG,
+       GRAF_TD2, GRAF_N = GRAF_TD2 + GRAFFITI };      /* the last: those of Test Drive II, on its courses */
 static Graffiti graf[GRAF_N] = {
     { .px = SMILEY[0], .w = GRAF_PX, .h = GRAF_PX, .size = 30.0, .wide = 1.0, .foot = 8.0, .slack = 3.0, .least = 5.0, .aspect = 0.55, .paint = 0xF2D21B },
     { .px = WRITING[0], .w = TEXT_W, .h = TEXT_H, .size = 34.0, .wide = 1.8, .foot = 8.0, .slack = 1.0, .least = 6.0, .aspect = 0.3, .paint = 0x0C0C0C },
@@ -2476,14 +2662,68 @@ static u16 radar_place(u16 from, u16 to)
     return 0;
 }
 
+/* Test Drive II's own graffiti, a smiley, a heart and "Sore heads", on the rocks of its courses: each once, where there
+ * is wall enough and the road does not turn towards it before, and one at a time in view. In the original
+ * they are drawn there too; where exactly is not known. */
+static void spray_td2(u16 from, u16 to)
+{
+    static char dots[GRAFFITI][32 * 65];
+    static const struct { double size, wide; u32 paint; } LOOK[GRAFFITI] = {
+        { 30, 1.4, 0xFFDC22 }, { 28, 1.8, 0xF06450 }, { 30, 1.8, 0xD8D8E8 } };
+    static s32 spot[2 * 0x1800];                           /* < 0: on the left */
+    int n = 0, first = (int)(own_rand() % GRAFFITI);
+    for (int d = -1; d <= 1; d += 2)
+    for (int u = from + 100; u < to - 150 && n < 2 * 0x1800; u++) {
+        int turn = 0;
+        bool ok = true;
+        for (int k = u + 12; k >= u - 45 && ok; k--) {
+            ok = course_side((u16)k, d) == SIDE_ROCK && course_rock((u16)k, d) >= 45 && !course_tunnel((u16)k);
+            if (k > u) continue;
+            turn += d * (s8)REC(DSB((u16)k), 1);           /* the wall between would hide it, also where it steps back */
+            ok = ok && turn <= 8 && turn > -300 && (d < 0 || course_width((u16)k) >= course_width((u16)u) - 0.05);
+        }
+        if (ok) spot[n++] = d * u;
+    }
+    for (int i = 0; i < GRAFFITI; i++) {
+        int k = (first + i) % GRAFFITI;
+        const AmigaImage *im = scenery_graffiti(k);
+        if (!im || im->w > 64 || im->h > 32 || !n) continue;
+        int x0 = im->w, x1 = 0, y0 = im->h, y1 = 0;        /* without the empty edge */
+        for (int y = 0; y < im->h; y++)
+            for (int x = 0; x < im->w; x++)
+                if (im->px[y * im->w + x]) {
+                    x0 = x < x0 ? x : x0, x1 = x + 1 > x1 ? x + 1 : x1;
+                    y0 = y < y0 ? y : y0, y1 = y + 1;
+                }
+        if (x0 >= x1) continue;
+        int w = x1 - x0, h = y1 - y0;
+        for (int y = 0; y < h; y++) {
+            for (int x = 0; x < w; x++) dots[k][y * (w + 1) + x] = im->px[(y + y0) * im->w + x + x0] ? '#' : '.';
+            dots[k][y * (w + 1) + w] = 0;
+        }
+        Graffiti *g = &graf[GRAF_TD2 + k];
+        *g = (Graffiti){ .px = dots[k], .w = w, .h = h, .size = LOOK[k].size, .wide = LOOK[k].wide, .foot = 8.0, .slack = 1.0,
+                         .least = 6.0, .aspect = k ? 0.3 : 0.55, .paint = LOOK[k].paint };
+        for (int tries = 0; tries < 60 && !g->unit; tries++) {
+            s32 at = spot[own_rand() % (u32)n];
+            u16 u = (u16)abs(at);
+            bool alone = true;
+            for (int j = 0; j < GRAFFITI; j++)
+                if (j != k && graf[GRAF_TD2 + j].unit && abs((s16)(u16)(graf[GRAF_TD2 + j].unit - u)) < 90) alone = false;
+            if (alone) g->unit = u, g->left = at < 0;
+        }
+        if (getenv("TD_ENH_STATS")) fprintf(stderr, "graffito %d %s at unit %d of %d places\n", k, g->left ? "left" : "right", g->unit ? g->unit - from : -1, n);
+    }
+}
+
 /* The screen x of the rock face's foot at depth z. */
-static double wall_x(double z)
+static double wall_x(double z, bool left)
 {
     int n = 0;
     while (n + 2 < nrows && rows[n + 1].Z < z) n++;
     const Row *a = &rows[n], *b = &rows[n + 1];
     double t = (1 / a->Z - 1 / z) / (1 / a->Z - 1 / b->Z);
-    double xa = a->sx + (a->wr + 0.25) * a->hw, xb = b->sx + (b->wr + 0.25) * b->hw;
+    double xa = road_edge(a, left ? -1 : 1), xb = road_edge(b, left ? -1 : 1);
     return xa + (xb - xa) * t;
 }
 
@@ -2503,12 +2743,12 @@ static void plan_graffito(Graffiti *g, double dt)
     int seen = 1;
     double edge = 1e9;
     for (int n = 1; n < nrows - 1; n++) {
-        double x = rows[n].sx + (rows[n].wr + 0.25) * rows[n].hw;
+        double x = g->left ? -road_edge(&rows[n], -1) : road_edge(&rows[n], 1);      /* the left as in a mirror */
         if (x >= edge) break;
         edge = x;
         seen = n;
     }
-    bool hidden = i > seen && wall_x(zc) > edge + g->slack;
+    bool hidden = i > seen && (g->left ? -1 : 1) * wall_x(zc, g->left) > edge + g->slack;
     double far = 1 / rows[seen].Z;
     if (!hidden && uc < far) {
         double d = u0 - u1;
@@ -2517,12 +2757,12 @@ static void plan_graffito(Graffiti *g, double dt)
     }
     double want = g->aspect * g->tall * g->w / g->h;
     g->flat = 0;
-    if (!hidden && u0 < near && fabs(wall_x(1 / u0) - wall_x(1 / u1)) < want) {
+    if (!hidden && u0 < near && fabs(wall_x(1 / u0, g->left) - wall_x(1 / u1, g->left)) < want) {
         double natural = u0 - u1, step = natural * 0.1;
-        for (int k = 0; k < 400 && u0 < near && fabs(wall_x(1 / u0) - wall_x(1 / u1)) < want; k++) {
+        for (int k = 0; k < 400 && u0 < near && fabs(wall_x(1 / u0, g->left) - wall_x(1 / u1, g->left)) < want; k++) {
             /* the same to both sides, so that its middle stays where it is on the wall; where the wall ends behind
              * it, no further to the front than a pixel or two */
-            if (u1 <= far && fabs(wall_x(1 / u0) - wall_x(zc)) >= fabs(wall_x(1 / u1) - wall_x(zc)) + GRAF_LOPSIDED) break;
+            if (u1 <= far && fabs(wall_x(1 / u0, g->left) - wall_x(zc, g->left)) >= fabs(wall_x(1 / u1, g->left) - wall_x(zc, g->left)) + GRAF_LOPSIDED) break;
             u0 += step;
             if (u1 > far) u1 = u1 - step > far ? u1 - step : far;
             step *= 1.03;
@@ -2538,7 +2778,7 @@ static void plan_graffito(Graffiti *g, double dt)
     g->u1 = u1;
     double lo = 1e9, hi = -1e9;
     for (int k = 0; k <= 16; k++) {
-        double x = wall_x(1 / (u1 + (u0 - u1) * k / 16));
+        double x = wall_x(1 / (u1 + (u0 - u1) * k / 16), g->left);
         if (x < lo) lo = x;
         if (x > hi) hi = x;
     }
@@ -2578,6 +2818,7 @@ static void draw_graffito(const Graffiti *g, int b0, int b1)
             double up = (a->sy + (b->sy - a->sy) * t - y) / high - g->foot / g->size;
             double along = (z1 - z) / (z1 - z0);
             along += ((1 / z - g->u1) / (g->u0 - g->u1) - along) * g->flat;
+            if (g->left) along = 1 - along;                /* there its beginning is the nearer end */
             int gx = (int)(along * g->w), gy = (int)floor((1 - up) * g->h);
             if (gx < 0 || gx >= g->w || gy < 0 || gy >= g->h) continue;
             char dot = g->px[gy * (g->w + 1) + gx];
@@ -2790,7 +3031,7 @@ static void update_cover(void)
     cover_rect(240, 0x1B, 80, 0x2C - 0x1B);                       /* mirror */
     const Spr *m = spr_get(far_rd(DGROUP, DS_spr_mirr));
     if (m) cover_mask(far_rd(DGROUP, DS_spr_mirr), m->ox, m->oy, OP_AND);
-    if (amiga.vehicles && m) {
+    if (enh_traffic_pictures() && m) {
         Lut lut[16];
         make_lut(m, OP_AND, lut);
         memset(mir_frame, 0, sizeof mir_frame);
@@ -2806,8 +3047,8 @@ static void update_cover(void)
         if (t) cover_rect(t->ox, t->oy, t->w, t->h);
     }
     if (DSB(DS_g_stageEvent) == 2 && (!course_is_last(DSS(DS_g_stage)) || DSB(DS_ending_shown) != 1)) {
-        const char *s = (const char *)mp(DGROUP, !course_is_last(DSS(DS_g_stage)) ? 0x1FF7 : 0x2019);
-        int len = (int)strlen(s);
+        const char *s = stage_end_text();
+        int len = s ? (int)strlen(s) : 0;
         cover_rect((0xA0 - 4 * len) & ~7, 0x50, 8 * len, DSW(DS_text_glyph_h));   /* text is drawn on whole bytes */
     }
     for (int k = 0; k < 4; k++) memcpy(vram_snap[k], gfx_ega_plane(k), sizeof vram_snap[k]);
@@ -2906,7 +3147,7 @@ static bool ov_dirty(void)
 static void mirror_ground(u32 *px, int k)
 {
     if (course_has_rock()) return;
-    const u32 brown = gfx_palette_rgb(10) & 0xFFFFFF, land[2] = { land_of(-1)->a, land_of(1)->a };
+    const u32 brown = gfx_palette_rgb(10) & 0xFFFFFF, land[2] = { land_of(-1)->a, course_shore(DSW(DS_road_pos)) < 1.5f ? C_WATER : land_of(1)->a };
     for (int y = MIR_Y0; y < MIR_Y1; y++)
         for (int x = MIR_X0, side = 0; x < MIR_X1; x++) {
             u32 *d = px + (size_t)(y * k) * OW + (size_t)x * k;
@@ -3090,6 +3331,7 @@ void enh_stage_begin(void)
     stage_end = world_pos;                                /* the first end marker 0x28 units ahead, as 0x4241 */
     for (u32 u = (u32)world_pos + 0x28; u <= 0xFFFF; u++)
         if (DSB((u16)u) == 0xFF) { stage_end = (u16)(u - 0x28); break; }
+    if (course_translated()) stage_end = (u16)(course_stop_to() - 11);      /* the station */
     world_head = world_x = world_z = 0;
     emu_next_ns = 0;
     track_reset();
@@ -3102,6 +3344,7 @@ void enh_stage_begin(void)
     static const s8 SPRAYED[5][2] = {                     /* by stage; -1: none */
         { GRAF_GRANDMA, -1 }, { GRAF_SMILEY, GRAF_WRITING }, { GRAF_WAY, -1 }, { GRAF_SMILE, -1 }, { GRAF_SMILEY, GRAF_WIMPS } };
     for (int k = 0; k < GRAF_N; k++) graf[k].unit = 0;
+    if (course_translated()) spray_td2(world_pos, stage_end);
     if (len > 600 && !course_translated()) {
         const s8 *on = SPRAYED[DSW(DS_g_stage)];
         if (on[0] >= 0) graf[on[0]].unit = (u16)(world_pos + 200 + own_rand() % (u32)(len - 400));
@@ -3182,6 +3425,29 @@ void enh_frame(void)
     }
 }
 
+/* The cars of the last picture stand still from now on, until the next enh_frame(): their tyres don't roll. */
+void enh_cars_stand(void)
+{
+    bool any = false;
+    if (!active) return;
+    for (int i = 0; i < nitems; i++)
+        for (int back = 0; back < 2; back++) {
+            if (!items[i].am) continue;
+            bool jeep = am_car[PIC_JEEP + back] && items[i].am->img == am_car[PIC_JEEP + back];
+            bool audi = am_car[PIC_AUDI + back] && items[i].am->img == am_car[PIC_AUDI + back];
+            if (!jeep && !audi) continue;
+            const AmImg *a = amimg_get(jeep ? jeep_make(back, true) : audi_make(back, !amiga.vehicles, true));
+            if (!a) continue;
+            items[i].am = a;
+            any = true;
+            break;
+        }
+    if (!any) return;
+    host_parallel_for(nbands, render_band, NULL);
+    host_parallel_for(nbands, sharpen_band, NULL);
+    dirty = true;
+}
+
 void enh_gear_box(void)
 {
     u8 dt = DSB(DS_dash_timer);
@@ -3227,9 +3493,10 @@ void enh_crash_sequence(void)
         && !course_tunnel(DSW(DS_road_pos)) && course_side(DSW(DS_road_pos), DSS(DS_car_x) > 0 ? -1 : 1) == SIDE_DROP;
     crash_clear();
     if (down) fall_down();
+    enh_cars_stand();
     int fr = host_frame_rate();
     host_set_frame_rate(8);
-    ahost_play_crash_sound();
+    crash_sound_play();
     for (u16 set = 0; set < 7; set++) {
         host_frame_begin();
         u16 bx = DSW((u16)(DS_crack_ptrs + (set << 1)));

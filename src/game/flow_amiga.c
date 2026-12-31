@@ -184,8 +184,11 @@ int flow_amiga_high_scores(s32 score)
     bool first = DSS(DS_g_selectedCar) < 0 || DSW(DS_demo_mode) != 0;
     int car = first ? 0 : amiga_car_of_dos(DSS(DS_g_selectedCar));
     if (car < 0) return high_scores(score);              /* a car the Amiga game hasn't */
+    int now = course_selected();
+    if (first) course_select(COURSE_MOUNTAIN);           /* ENH: the tables of all courses, this one first */
     flow_song_play(DS_g_songHiScore);
     int r = amiga_high_scores(first ? 0 : score, car, first);
+    course_select(now);
     flow_song_stop();
     kbd_flush();
     return r;

@@ -9,11 +9,19 @@ the Test Drive III Enhanced launcher.
 The window shows only the game files:
 
 * **Game files**
-  * **Folder:** the DOS game's files (default `Game` beside the launcher). Always needed.
-  * **Amiga disk** (only when **Game settings > Version** is Amiga, or PC with the Amiga vehicles): the `.adf`, a folder holding it, or a folder
-    with the disk's files (default `Game Amiga`).
+  * **TD1 PC files:** the folder with the DOS game's files (default `Game` beside the launcher). Always needed.
+  * **TD1 Amiga ADF disk** (only when **Game settings > Version** is Amiga, or PC with the Amiga vehicles): the `.adf`, a
+    folder holding it, or a folder with the disk's files (default `Game Amiga`).
+  * **TD2 PC files:** the folder with the files of Test Drive II for the PC, for its courses: their roads are in them
+    (`--td2-dir`, default `Game TD2`).
+  * **TD2 Amiga ADF disks:** the folder with the disk images of Test Drive II for the Amiga, for the scenery of its courses
+    (`--td2-disks`, default `Game TD2 ADF`): The Duel, California Challenge and European Challenge, as `.adf`, not zipped.
+  * **TD2 Amiga WHDLoad folder (optional):** the unpacked WHDLoad version, or a folder with its files (`--td2-whdload`,
+    default `Amiga` in `Game TD2`). It has all that the disks have and the scenery of North Germany, which is on none of them.
+  * **Crash sound (optional):** a `.wav` or `.mp3` of your own for the crash (`--crash-sound`). Empty: the original of the Amiga
+    version on the courses of Test Drive II, the game's own on the mountain road.
   * **Program:** `testdrive-enhanced.exe` (default: beside the launcher).
-  * The line below says what was found or what is missing. **Play** stays greyed out until the files are there.
+  * The lines below say what was found or what is missing, and which courses of Test Drive II there are. **Play** stays greyed out until the files are there.
 * **Play** starts the game; the launcher stays open.
 
 The main page and the settings pages are the same width (520 DIP, as in the other game launchers); only Key
@@ -26,10 +34,11 @@ bindings, with its two columns, is wider (780 DIP). The window's height follows 
   changes, saves them and goes back) and **Cancel** (or Esc: goes back without changing anything). The items are
   greyed out while a page is open.
   * **Version:** **PC** (the DOS game, enhanced) or **Amiga** (the DOS game with the Amiga features mixed in). The
-    main page then shows or hides the Amiga disk row.
+    main page then shows or hides the row of the Amiga disk.
   * **Options:** **Original keyboard handling** (`--bios-keys`) and **Police siren** (on by default; off:
-    `--no-siren`), and **Reset high scores…**, which puts the table of the version chosen back as it was
-    before the first game (`--reset-scores`).
+    `--no-siren`), and under **High scores** a **Reset** button for each course (`--reset-scores=mountain`, `master`,
+    `california`, `europe`, `germany`) and one for all (`--reset-scores`). They put the tables of the version chosen
+    back as they were before the first game.
   * **Graphics:**
     * **Window:** **Window size** (`--scale`) and **Start in full screen** (`--fullscreen`; Alt+Enter switches).
     * **Picture:** **Resolution** (`--res-scale`, 320 x 200 to 2560 x 1600, default 1280 x 800), **Sprite detail**
@@ -72,7 +81,8 @@ linked in.
 * `app.cpp`: the wxWidgets application.
 * `launcher.h`, `launcher.cpp`: the window, its menus, the Game settings pages (Version, Options, Graphics,
   Amiga features, Key bindings), Preferences and About.
-* `game.h`, `game.cpp`: the file checks, the Amiga features' list and starting the game.
+* `game.h`, `game.cpp`: the file checks, the Amiga features' list and starting the game. The Amiga disk images are read
+  with the game's own `src/adf.c`.
 * `keys.h`, `keys.cpp`: the keys that can be changed, their names and the "Press new key" prompt (the game's own
   list is `src/keybind.c`).
 * `settings.h`, `settings.cpp`: `settings.ini`.

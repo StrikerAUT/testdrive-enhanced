@@ -578,6 +578,7 @@ static void road_side(void)
     if (!dir) return;
     if (course_tunnel(pos) || course_side(pos, dir) != SIDE_OPEN) DSB(DS_run_state) = 3;
     else if (scenery_hit(pos, -x / 8.0 / 67.5, amiga_road_width(pos))) DSB(DS_run_state) = 3;   /* trees, buildings */
+    else if (dir > 0 && -x / 8.0 / 67.5 > amiga_road_width(pos) + 0.25 + course_shore(pos)) DSB(DS_run_state) = 3;   /* the sea */
     else if (x > 0x264 + GRASS_MOST) DSW(DS_car_x) = 0x264 + GRASS_MOST;
     else if (x < right - GRASS_MOST) DSW(DS_car_x) = (u16)(right - GRASS_MOST);
 }
@@ -728,8 +729,7 @@ static Label sim_spawn_object(Reg *r)
         DSW(DS_oncoming_list) = r->bx;
         DSW(DS_oncoming_list + 2) = 0;
         DSW(DS_oncoming_list + 6) = r->dx;
-        if (amiga.vehicles)                                /* AMIGA vehicles */
-            DSW(DS_oncoming_list + CAR_ART) = sim_amiga_car_art(false, r->dx / 40);
+        DSW(DS_oncoming_list + CAR_ART) = sim_amiga_car_art(false, r->dx / 40);   /* AMIGA vehicles */
         DSB(DS_oncoming_count)++;
         return L_UNIT_NEXT;
     }
@@ -756,8 +756,7 @@ static Label sim_spawn_object(Reg *r)
         DSW(DS_samedir_list) = r->bx;
         DSW(DS_samedir_list + 2) = 0;
         DSW(DS_samedir_list + 6) = r->dx;
-        if (amiga.vehicles)                                /* AMIGA vehicles */
-            DSW(DS_samedir_list + CAR_ART) = sim_amiga_car_art(true, r->dx / 40);
+        DSW(DS_samedir_list + CAR_ART) = sim_amiga_car_art(true, r->dx / 40);     /* AMIGA vehicles */
         DSB(DS_samedir_count)++;
         DSB(DS_cop_block_idx)++;
         return L_UNIT_NEXT;
@@ -1174,6 +1173,27 @@ static void sim_run_tick(Reg *r)
     }
 }
 
+int sim_gas;
+
+/* ENH: on the courses of Test Drive II the driver has to stop between the two lines at the petrol station, as there:
+ * under 10 mph and in the right lane; at the last finish either lane will do. Who comes to rest behind it or drives on
+ * until the tank is empty has missed it. Then the car rolls to a stop as at this game's stations. */
+static void station_stop(void)
+{
+    u16 from = course_stop_from(), pos = DSW(DS_road_pos);
+    if (!from || DSB(DS_run_state) != 0 || pos < from) return;
+    if ((s8)DSB(DS_cop_state) >= 3 && DSB(DS_cop_state) != 7) return;      /* the police first */
+    bool zone = pos < course_stop_to();
+    if (DSW(DS_demo_mode) == 0) {
+        if (zone && DSB(DS_speed_hi) >= 10) return;
+        if (!zone && DSB(DS_speed_hi) >= 1 && pos < course_dry_at()) return;
+        if (!zone) sim_gas = GAS_MISSED;
+        else if (DSS(DS_car_x) >= 0x25 && !course_is_last(DSS(DS_g_stage))) sim_gas = GAS_WRONG_LANE;
+    }
+    DSB(DS_run_state) = 2;
+    DSW(DS_stage_end_pos) = (u16)(pos + 0x28);
+}
+
 /* 0x3B1F sim_timer_isr — 100 Hz: chain, rpm slew, engine divisor, 1/8 gate, clock */
 void sim_timer_isr(void)
 {
@@ -1214,6 +1234,7 @@ void sim_timer_isr(void)
     if (DSB(DS_clock_running) == 0) DSW(DS_clock_ticks)--;  /* 0x3BAD */
 
     sim_run_tick(&r);                                      /* 0x3BEA .. iret 0x4673 */
+    station_stop();                                        /* ENH */
     if (DSW(DS_clock_ticks) > STAGE_CLOCK_MAX)             /* ENH: the clock stops at 45:30 (after the */
         DSW(DS_clock_ticks) = STAGE_CLOCK_MAX;             /* stage-end autopilot's decrement) */
 }

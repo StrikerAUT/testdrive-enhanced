@@ -1,6 +1,7 @@
 /* The game disk: see adisk.h. */
 #include "adisk.h"
 #include "abridge.h"
+#include "../adf.h"
 #include "../xj220.h"
 
 #include <SDL3/SDL.h>
@@ -8,90 +9,13 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define BSIZE     512
-#define ROOT      880
-#define ST_DIR    2
-#define ST_FILE   (-3)
-
-static u8 *adf;                 /* the disk image, or NULL in folder mode */
-static size_t adf_blocks;
-static bool adf_ffs;
+static void *image;             /* the disk image, or NULL in folder mode */
+static Adf adf;
 static char *folder;            /* folder mode: the folder with the extracted files */
 static char *saves;             /* .adf mode: the folder beside the image where saved files go */
 static char *source;
 
 const char *adisk_source(void) { return source ? source : ""; }
-
-/* ---------------------------------------------------------------- .adf */
-
-static s32 blong(u32 block, int i)
-{
-    if (block >= adf_blocks) return 0;
-    const u8 *p = adf + (size_t)block * BSIZE + 4 * i;
-    return (s32)((u32)p[0] << 24 | (u32)p[1] << 16 | (u32)p[2] << 8 | p[3]);
-}
-
-static void bname(u32 block, char *out, size_t n)
-{
-    const u8 *b = adf + (size_t)block * BSIZE;
-    size_t len = b[432] < 30 ? b[432] : 30;
-    if (len >= n) len = n - 1;
-    memcpy(out, b + 433, len);
-    out[len] = '\0';
-}
-
-/* The entry `name` of the directory at `dir` (case-insensitive), or 0. */
-static u32 adf_find(u32 dir, const char *name)
-{
-    for (int i = 6; i < 78; i++) {
-        int guard = 0;
-        for (u32 h = (u32)blong(dir, i); h && h < adf_blocks && guard++ < 1000; h = (u32)blong(h, 124)) {
-            char n[32];
-            bname(h, n, sizeof n);
-            if (SDL_strcasecmp(n, name) == 0) return h;
-        }
-    }
-    return 0;
-}
-
-static u8 *adf_file(u32 hdr, u32 *size)
-{
-    u32 len = (u32)blong(hdr, 81);
-    if (len > adf_blocks * BSIZE) return NULL;
-    u8 *out = malloc(len ? len : 1);
-    u32 got = 0;
-    for (u32 h = hdr; h && h < adf_blocks && got < len; h = (u32)blong(h, 126)) {
-        s32 count = blong(h, 2);
-        for (s32 i = 0; i < count && i < 72 && got < len; i++) {
-            u32 b = (u32)blong(h, 77 - i);
-            if (b >= adf_blocks) break;
-            const u8 *d = adf + (size_t)b * BSIZE;
-            u32 n = adf_ffs ? BSIZE : (u32)blong(b, 3);
-            if (n > (adf_ffs ? BSIZE : BSIZE - 24)) n = 0;
-            if (n > len - got) n = len - got;
-            memcpy(out + got, d + (adf_ffs ? 0 : 24), n);
-            got += n;
-        }
-    }
-    if (got < len) { free(out); return NULL; }
-    *size = len;
-    return out;
-}
-
-static void adf_walk(u32 dir, const char *prefix, void (*fn)(const char *, void *), void *ctx, int depth)
-{
-    if (depth > 8) return;
-    for (int i = 6; i < 78; i++) {
-        int guard = 0;
-        for (u32 h = (u32)blong(dir, i); h && h < adf_blocks && guard++ < 1000; h = (u32)blong(h, 124)) {
-            char n[32], path[512];
-            bname(h, n, sizeof n);
-            SDL_snprintf(path, sizeof path, "%s%s%s", prefix, *prefix ? "/" : "", n);
-            if (blong(h, 127) == ST_DIR) adf_walk(h, path, fn, ctx, depth + 1);
-            else if (blong(h, 127) == ST_FILE) fn(path, ctx);
-        }
-    }
-}
 
 /* ---------------------------------------------------------------- folder */
 
@@ -137,16 +61,14 @@ static int split(const char *name, char parts[][32], int max)
 static bool load_adf(const char *path, char *err, size_t errlen)
 {
     size_t len = 0;
-    u8 *data = SDL_LoadFile(path, &len);
+    void *data = SDL_LoadFile(path, &len);
     if (!data) { snprintf(err, errlen, "Cannot read the disk image %s.", path); return false; }
-    if (len < (ROOT + 1) * BSIZE || memcmp(data, "DOS", 3) != 0) {
+    if (!adf_open(&adf, data, len)) {
         SDL_free(data);
         snprintf(err, errlen, "%s is not an AmigaDOS disk image.", path);
         return false;
     }
-    adf = data;
-    adf_blocks = len / BSIZE;
-    adf_ffs = (data[3] & 1) != 0;
+    image = data;
     return true;
 }
 
@@ -207,11 +129,12 @@ bool adisk_open(const char *path, char *err, size_t errlen)
 
 void adisk_close(void)
 {
-    SDL_free(adf);
+    SDL_free(image);
     SDL_free(folder);
     SDL_free(saves);
     SDL_free(source);
-    adf = NULL;
+    image = NULL;
+    memset(&adf, 0, sizeof adf);
     folder = NULL;
     saves = NULL;
     source = NULL;
@@ -268,11 +191,13 @@ static u8 *read_original(const char *name, u32 *size)
     char parts[8][32];
     int n = split(name, parts, 8);
     if (n == 0) return NULL;
-    if (adf) {
-        u32 b = ROOT;
-        for (int i = 0; i < n && b; i++) b = adf_find(b, parts[i]);
-        if (!b || blong(b, 127) != ST_FILE) return NULL;
-        return adf_file(b, size);
+    if (image) {
+        char path[8 * 32] = "";
+        for (int i = 0; i < n; i++) {
+            if (i) SDL_strlcat(path, "/", sizeof path);
+            SDL_strlcat(path, parts[i], sizeof path);
+        }
+        return adf_read(&adf, path, size);
     }
     if (!folder) return NULL;
     char *path = SDL_strdup(folder);
@@ -313,8 +238,8 @@ int adisk_reset(const char *name)
 
 void adisk_list(void (*fn)(const char *, void *), void *ctx)
 {
-    if (adf) {
-        adf_walk(ROOT, "", fn, ctx, 0);
+    if (image) {
+        adf_list(&adf, fn, ctx);
         return;
     }
     if (!folder) return;

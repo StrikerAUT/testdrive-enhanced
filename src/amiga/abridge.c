@@ -7,6 +7,7 @@
 #include <string.h>
 
 #include "../amiga_opts.h"
+#include "../course.h"
 #include "adisk.h"
 #include "agfx.h"
 #include "ahost.h"
@@ -113,12 +114,28 @@ int amiga_play_again(void)
     return r;
 }
 
-int amiga_scores_reset(char *err, size_t errlen)
+int amiga_scores_reset(int course, char *err, size_t errlen)
 {
     if (!adisk_open(amiga_disk, err, errlen)) return -1;
-    int r = adisk_reset("HighScores");
+    int r = 0;
+    for (int c = 0; c < COURSES && r >= 0; c++) {       /* every course has a table */
+        if (course >= 0 && c != course) continue;
+        int one = adisk_reset(course_file_of(c, "HighScores"));
+        if (one) r = one;
+    }
     adisk_close();
     return r;
+}
+
+bool amiga_best_score(char *name, size_t size, s32 *score)
+{
+    APTR f = ready ? exec_AllocMem(0x2A0, MEMF_PUBLIC | MEMF_CLEAR) : 0;   /* as high_scores' frame */
+    if (!f) return false;
+    scores_load(f + 0x160, f, f + 0x20);
+    amem_cstr(f + 0x160, name, (u32)size);
+    *score = (s32)rd32(f);
+    exec_FreeMem(f, 0x2A0);
+    return *score > 0;
 }
 
 int amiga_high_scores(s32 score, int car, bool first)

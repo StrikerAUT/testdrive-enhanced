@@ -72,7 +72,8 @@ private:
     void UpdateAllBox();
     void Browse(wxTextCtrl* text, bool folder, const wxString& title);
     GameOptions Options() const;
-    void AskResetScores();
+    // Of one course: its key for --reset-scores and its name; both empty: of every course.
+    void AskResetScores(const wxString& course, const wxString& name);
     void Play();
     void About();
     void Preferences();
@@ -99,8 +100,13 @@ private:
     wxTextCtrl* disk_ = nullptr;
     wxButton* diskBrowse_ = nullptr;
     wxTextCtrl* program_ = nullptr;
+    wxTextCtrl* td2_ = nullptr;
+    wxTextCtrl* td2Disks_ = nullptr;
+    wxTextCtrl* td2Whdload_ = nullptr;
+    wxTextCtrl* crashSound_ = nullptr;  // empty: the original
     wxStaticBitmap* statusIcon_ = nullptr;
     wxStaticText* statusNote_ = nullptr;
+    wxStaticText* td2Note_ = nullptr;  // which courses of Test Drive II there are
     wxCheckBox* biosKeys_ = nullptr;
     wxCheckBox* siren_ = nullptr;
     wxCheckBox* allAmiga_ = nullptr;

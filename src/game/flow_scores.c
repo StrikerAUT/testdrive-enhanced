@@ -12,6 +12,8 @@
 #include "../platform/res.h"
 #include "../platform/timer.h"
 
+static int show_time = 2000;                              /* ticks of 1/100 s a table is shown */
+
 /* 0x12DB high_scores — game_flow.md §4 (verified) */
 int high_scores(s32 new_score)
 {
@@ -27,7 +29,24 @@ int high_scores(s32 new_score)
         scores_enter_name(new_score, DSS(DS_g_selectedCar), names, scores, cars);
         scores_save(names, scores, cars);
     }
-    int r = scores_show(names, scores, cars);
+    int r;
+    if (DSW(DS_demo_mode) != 0 && new_score == 0 && course_score_name()) {
+        /* ENH: attract mode shows the tables of all courses in turn, from the mountain road on */
+        int now = course_selected();
+        show_time = SCORES_TURN * 100;
+        r = -1;
+        for (int c = COURSE_MOUNTAIN; c < COURSES && r == -1; c++) {
+            if (!course_available(c)) continue;
+            course_select(c);
+            memset(names, 0, sizeof names);
+            memset(cars, 0, sizeof cars);
+            memset(scores, 0, sizeof scores);
+            scores_load(names, scores, cars);
+            r = scores_show(names, scores, cars);
+        }
+        show_time = 2000;
+        course_select(now);
+    } else r = scores_show(names, scores, cars);
     if (r == -1) r = credits_show();
     return r;
 }
@@ -44,7 +63,14 @@ void scores_load(char *names, s32 *scores, char *cars)
 
     if (!flow_text_open(&f, course_file(DSTR(0x2BE)))) {              /* "SCORES", "r" */
         /* PORT: the original calls fatal("SCORE file open error"); the port starts from the padded
-         * default table below (the file is created by scores_save when a score qualifies). */
+         * default table below (the file is created by scores_save when a score qualifies).
+         * ENH: the other courses have a first table of their own. */
+        if (course_selected() != COURSE_MOUNTAIN)
+            for (const FirstScore *first = first_scores(course_selected()); n < FIRST_SCORES; n++) {
+                strncpy(names + n * 20, first[n].name, 20);
+                strncpy(cars + n * 20, first[n].car, 20);
+                scores[n] = first[n].score;
+            }
     } else {
         do {
             if (!flow_text_gets(line1, 0x3C, &f)) break;
@@ -66,6 +92,18 @@ void scores_load(char *names, s32 *scores, char *cars)
         cars[n * 20]  = ' '; cars[n * 20 + 1]  = 0;
         scores[n] = 0;
     }
+}
+
+bool scores_best(char *name, size_t size, s32 *score)
+{
+    char names[9 * 20] = { 0 }, cars[9 * 20] = { 0 };
+    s32 scores[9] = { 0 };
+    scores_load(names, scores, cars);
+    names[19] = 0;
+    for (size_t n = strlen(names); n && names[n - 1] == ' '; ) names[--n] = 0;
+    snprintf(name, size, "%s", names);
+    *score = scores[0];
+    return scores[0] > 0;
 }
 
 /* 0x1482 scores_enter_name — game_flow.md §4 (verified against disassembly 0x1482-0x162D) */
@@ -105,7 +143,7 @@ void scores_enter_name(s32 score, int car, char *names, s32 *scores, char *cars)
 void scores_save(char *names, s32 *scores, char *cars)
 {
     char *path = host_game_path(course_file(DSTR(0x33F)), true);        /* ENH: the first table is kept, for --reset-scores */
-    if (path) keep_default(path);
+    if (path && course_selected() == COURSE_MOUNTAIN) keep_default(path);   /* the others are in defaults.c */
     host_free(path);
     FILE *f = flow_fopen_game(course_file(DSTR(0x33F)), true, "wb");    /* "SCORES", "w" */
     if (!f) fatal("%s", DSTR(0x362));                     /* "SCORE file save error" */
@@ -130,7 +168,10 @@ int scores_show(char *names, s32 *scores, char *cars)
     char buf[80];
     gfx_clear_screen(0);
     gfx_set_text_colours(0x0C, 0);
-    draw_text_centered(DSTR(0x378), 0);                   /* "TEST DRIVE'S BEST" */
+    const char *course = course_score_name();             /* ENH: each course has a table */
+    if (course) snprintf(buf, sizeof buf, "%.40s'S BEST", course);
+    else snprintf(buf, sizeof buf, "%.40s", DSTR(0x378));
+    draw_text_centered(buf, 0);                           /* "TEST DRIVE'S BEST" */
     gfx_set_text_colours(0x0F, 0);
     FarPtr sl = load_archive(DSTR(0x38A), 2000);          /* "slogo.pes" */
     int i;
@@ -145,13 +186,16 @@ int scores_show(char *names, s32 *scores, char *cars)
             res_find(sl, car);                            /* result discarded */
             blit_copy_hot(res_find(sl, car), 0x22, (s16)(i * 0x23 + 0x14));
         }
+        if (scores[i] == 0 && course) continue;           /* ENH: an empty row stays empty */
         snprintf(buf, sizeof buf, "%7ld  %-20.20s", (long)scores[i], names + i * 20);
         gfx_draw_text(buf, 0x5A, (s16)(i * 0x23 + 0x0F));
     }
     for (; i < 8; i++) {
+        if (scores[i] == 0 && course) continue;
         snprintf(buf, sizeof buf, "%7ld  %-20.20s", (long)scores[i], names + i * 20);
         gfx_draw_text(buf, 0x5A, (s16)(i * 10 + 0x69));
     }
+    if (scores[0] == 0) draw_text_centered("No scores yet: be the first.", 0x54);   /* ENH */
     if (DSW(DS_demo_mode) != 0) {
         draw_text_centered(DSTR(0x3B2), 0xBE);            /* CTRL - (J)OYSTICK OR CTRL - (K)EYBOARD */
     } else if ((s32)DSL(DS_g_totalScore) > 0) {
@@ -159,6 +203,6 @@ int scores_show(char *names, s32 *scores, char *cars)
         draw_text_centered(buf, 0xBE);
     }
     kbd_flush();
-    set_deadline(2000);
+    set_deadline(show_time);
     return menu_key();
 }

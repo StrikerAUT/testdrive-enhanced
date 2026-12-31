@@ -7,6 +7,7 @@
 #include "../host.h"
 #include "../course.h"
 #include "../xj220.h"
+#include "../enhanced/enh_title.h"
 #include "../platform/gfx.h"
 #include "../platform/input.h"
 #include "../platform/res.h"
@@ -348,6 +349,23 @@ int intro_testdrive_car(void)
     return k;
 }
 
+/* ENH: ENHANCED comes up from below and pushes the logo up (../enhanced/enh_title.h). */
+static int intro_enhanced(void)
+{
+    static u8 pic[TITLE_W * TITLE_H];
+    gfx_ega_get(pic);
+    enh_title_begin(pic, &title_logo_ega);
+    set_deadline(40);                                    /* first the logo and the keys alone */
+    int k = menu_key();
+    u64 start = host_time_ns();
+    for (bool more = true; more && k == -1; k = menu_key()) {
+        more = enh_title_frame(pic, (u32)((host_time_ns() - start) / 1000000));
+        gfx_ega_put(pic);
+        set_deadline(1);
+    }
+    return k;
+}
+
 /* 0x0792 intro_testdrive_logo — game_flow.md §4 (verified against disassembly 0x0792-0x098B) */
 int intro_testdrive_logo(void)
 {
@@ -391,6 +409,8 @@ int intro_testdrive_logo(void)
         if (finished) {
             blit_copy_own(res_find(a, DSTR(0x1EB)));     /* "fob " */
             blit_copy_own(res_find(a, DSTR(0x1F0)));     /* "tmar" */
+            k = intro_enhanced();
+            if (k != -1) return k;
             gfx_set_text_colours(0x0F, 0);
             draw_text_centered(DSTR(0x1F5), 0xB4);       /* CTRL - (J)OYSTICK OR CTRL - (K)EYBOARD */
             set_deadline(1000);

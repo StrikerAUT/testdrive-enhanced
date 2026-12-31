@@ -160,6 +160,25 @@ static u32 ega_rgb(u8 v)
 u32 gfx_palette_rgb(u8 idx) { return ega_rgb(ega.palette[idx & 0x0F]); }
 const u8 *gfx_ega_plane(int k) { return ega.plane[k & 3]; }
 
+void gfx_ega_get(u8 *pix)
+{
+    for (int i = 0; i < 320 * 200; i++) {
+        pix[i] = 0;
+        for (int k = 0; k < 4; k++) pix[i] |= (u8)((ega.plane[k][i >> 3] >> (7 - (i & 7)) & 1) << k);
+    }
+}
+
+void gfx_ega_put(const u8 *pix)
+{
+    for (int k = 0; k < 4; k++)
+        for (int off = 0; off < 40 * 200; off++) {
+            u8 b = 0;
+            for (int i = 0; i < 8; i++) b = (u8)(b << 1 | (pix[off * 8 + i] >> k & 1));
+            ega.plane[k][off] = b;
+        }
+    ega.dirty = true;
+}
+
 /* ENH: host-side overlay (enhanced renderer); not part of the original. */
 static bool (*overlay_dirty)(void);
 static void (*overlay_draw)(u32 *xrgb, int scale);

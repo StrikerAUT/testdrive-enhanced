@@ -12,6 +12,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "amiga_opts.h"
 #include "mem.h"
 #include "scenery.h"
 #include "symbols.h"
@@ -24,6 +25,7 @@
 
 #define T_RECORDS     0x014
 #define T_COLOURS     0x320
+#define T_ZONES       0x33C
 #define T_NO_MOUNTAIN 0x38E
 #define T_LENGTH      0x3A3
 #define T_FINISH      0x3A5
@@ -33,15 +35,17 @@
 #define T_IMAGE       0x1E5E                               /* the size of an unpacked stage at most */
 
 const char *course_td2_dir;
+int course_level = 1;
 
-/* North Germany exists as an Amiga disk only. It is made of stages of the other sceneries, which the PC has. */
-static const struct { const char *name, *title, *ending; int stages; const char *file[7]; } COURSE[COURSES] = {
-    { "MOUNTAIN ROAD",  "Test Drive - The Original Mountain Road", "", 5, { 0 } },
-    { "MASTER SCENERY", "Test Drive II - Master Scenery", ".MS", 6, { "TDS20", "TDS21", "TDS22", "TDS23", "TDS24", "TDS25" } },
-    { "CALIFORNIA",     "Test Drive II - California Challenge", ".CC", 7,
+/* North Germany exists as an Amiga disk only, the unofficial Northern Germany Challenge by mombasajoe.
+ * It is made of stages of the other sceneries, which the PC has. */
+static const struct { const char *name, *title, *author, *ending; int stages; const char *file[7]; } COURSE[COURSES] = {
+    { "MOUNTAIN ROAD",  "Test Drive - The Original Mountain Road", NULL, "", 5, { 0 } },
+    { "MASTER SCENERY", "Test Drive II - Master Scenery", NULL, ".MS", 6, { "TDS20", "TDS21", "TDS22", "TDS23", "TDS24", "TDS25" } },
+    { "CALIFORNIA",     "Test Drive II - California Challenge", NULL, ".CC", 7,
       { "CCC0", "CCC1", "CCC2", "CCC3", "CCC4", "CCC5", "CCC6" } },
-    { "EUROPE",         "Test Drive II - European Challenge", ".EC", 6, { "EC_0", "EC_1", "EC_2", "EC_3", "EC_4", "EC_5" } },
-    { "NORTH GERMANY",  "Test Drive II - North Germany Challenge", ".NG", 7,
+    { "EUROPE",         "Test Drive II - European Challenge", NULL, ".EC", 6, { "EC_0", "EC_1", "EC_2", "EC_3", "EC_4", "EC_5" } },
+    { "NORTH GERMANY",  "Test Drive II - North Germany Challenge", "mombasajoe", ".NG", 7,
       { "CCC6", "TDS22", "EC_3", "CCC2", "TDS24", "EC_5", "EC_1" } },
 };
 
@@ -49,7 +53,9 @@ static int selected;
 static bool translated;
 static u8 own_road[DS_ROADS_END - DS_RECORDS];             /* the mountain road's records and roads */
 static bool own_kept;
-static int units;                                          /* of the translated stage */
+static int units;                                          /* of the translated stage, with the road after the finish */
+static int finish_unit;
+#define AFTER         200                                  /* the road after it */
 static u8 object[MAX_UNITS];
 static float width[MAX_UNITS];
 static bool tunnel[MAX_UNITS];
@@ -57,6 +63,7 @@ static u8 beside[2][MAX_UNITS];                            /* left, right: SIDE_
 static float rock[2][MAX_UNITS];
 static u8 ground[2];
 static float height[MAX_UNITS];
+static float shore[MAX_UNITS];
 static bool rocks, mountains;
 
 /* ---- the files */
@@ -179,14 +186,14 @@ static u8 *unpack(const u8 *raw, size_t n, size_t *size)
     return data;
 }
 
-static u8 *load_from(const char *dir, const char *sub, const char *stage, size_t *n)
+static u8 *load_from(const char *dir, const char *sub, const char *file, size_t *n)
 {
     u8 *raw = NULL;
     char *path = NULL;
-    if (SDL_asprintf(&path, "%s%s/%s.DAT", dir, sub, stage) < 0) return NULL;
+    if (SDL_asprintf(&path, "%s%s/%s", dir, sub, file) < 0) return NULL;
     raw = SDL_LoadFile(path, n);
     if (!raw) {                                            /* a folder that minds the case */
-        char *name = path + SDL_strlen(path) - SDL_strlen(stage) - 4;
+        char *name = path + SDL_strlen(path) - SDL_strlen(file);
         SDL_strlwr(name);
         raw = SDL_LoadFile(path, n);
     }
@@ -194,20 +201,29 @@ static u8 *load_from(const char *dir, const char *sub, const char *stage, size_t
     return raw;
 }
 
+u8 *course_td2_file(const char *file, size_t *size)
+{
+    size_t n = 0;
+    const char *base = SDL_GetBasePath();
+    u8 *raw = course_td2_dir ? load_from(course_td2_dir, "", file, &n) : NULL;
+    if (!raw && !course_td2_dir) raw = load_from(base ? base : "", "Game TD2", file, &n);
+    if (!raw && !course_td2_dir) raw = load_from("", "Game TD2", file, &n);
+    u8 *out = raw ? unpack(raw, n, size) : NULL;
+    SDL_free(raw);
+    return out;
+}
+
 /* The image of a stage, at least up to the end of its stream; NULL if it is not there or not sound. */
 static u8 *load_stage(const char *stage)
 {
-    size_t n = 0, size = 0;
-    const char *base = SDL_GetBasePath();
-    u8 *raw = course_td2_dir ? load_from(course_td2_dir, "", stage, &n) : NULL;
-    if (!raw && !course_td2_dir) raw = load_from(base ? base : "", "Game TD2", stage, &n);
-    if (!raw && !course_td2_dir) raw = load_from("", "Game TD2", stage, &n);
-    u8 *img = raw ? unpack(raw, n, &size) : NULL;
-    SDL_free(raw);
+    size_t size = 0;
+    char file[16];
+    SDL_snprintf(file, sizeof file, "%s.DAT", stage);
+    u8 *img = course_td2_file(file, &size);
     if (!img) return NULL;
     int length = size > T_STREAM ? rd(img + T_LENGTH) : 0, finish = size > T_STREAM ? rd(img + T_FINISH) : 0;
-    if (size > T_IMAGE + 0x1000 || finish < 200 || finish > length || length > MAX_UNITS - PREFIX
-        || T_STREAM + (size_t)length > size || DS_TD2_ROAD + 2 + PREFIX + finish >= DS_ROADS_END) {
+    if (size > T_IMAGE + 0x1000 || finish < 200 || finish + 60 > length || length > MAX_UNITS - PREFIX
+        || T_STREAM + (size_t)length > size || DS_TD2_ROAD + 2 + PREFIX + finish + AFTER >= DS_ROADS_END) {
         SDL_free(img);
         return NULL;
     }
@@ -218,6 +234,7 @@ static u8 *load_stage(const char *stage)
 
 const char *course_name(int c) { return COURSE[c].name; }
 const char *course_title(int c) { return COURSE[c].title; }
+const char *course_author(int c) { return COURSE[c].author; }
 
 static void keep_own(void)
 {
@@ -347,15 +364,47 @@ int course_outline(int c, float *x, float *y, u8 *stage, int max)
 }
 
 void course_select(int c) { selected = course_available(c) ? c : COURSE_MOUNTAIN; }
+/* Seen in the pictures of the stages. */
+bool course_giants(int stage) { return selected == COURSE_CALIFORNIA && stage != 4 && stage != 6; }
+bool course_euro_logs(void) { return selected == COURSE_EUROPE || selected == COURSE_GERMANY; }
+/* In Northern Germany only with the Amiga's vehicles. */
+bool course_audi(void) { return selected == COURSE_EUROPE || (selected == COURSE_GERMANY && amiga.vehicles); }
+/* The European one; in the PC version the American one, which its files lack. */
+bool course_own_logs(void) { return course_euro_logs() || ((selected == COURSE_CALIFORNIA || selected == COURSE_MASTER) && !amiga.vehicles); }
+bool course_no_logs(int stage)
+{
+    return (selected == COURSE_CALIFORNIA && stage == 6) ||                                  /* from Santa Barbara on */
+           (selected == COURSE_MASTER && (stage < 2 || stage == 5));                         /* the desert: cacti */
+}
+
+bool course_rare_logs(int stage) { return selected == COURSE_MOUNTAIN && stage >= COURSE[COURSE_MOUNTAIN].stages - 2; }
+
 int  course_selected(void) { return selected; }
 int  course_stage_count(void) { return COURSE[selected].stages; }
 bool course_is_last(int stage) { return stage == COURSE[selected].stages - 1; }
 
-const char *course_file(const char *base)
+const char *course_file_of(int c, const char *base)
 {
     static char name[64];
-    SDL_snprintf(name, sizeof name, "%s%s", base, COURSE[selected].ending);
+    SDL_snprintf(name, sizeof name, "%s%s", base, COURSE[c].ending);
     return name;
+}
+
+const char *course_file(const char *base) { return course_file_of(selected, base); }
+
+int course_by_key(const char *key)
+{
+    static const char *const KEY[COURSES] = { "mountain", "master", "california", "europe", "germany" };
+    for (int c = 0; c < COURSES; c++)
+        if (!strcmp(key, KEY[c])) return c;
+    return -1;
+}
+
+const char *course_score_name(void)
+{
+    for (int c = COURSE_MOUNTAIN + 1; c < COURSES; c++)
+        if (course_available(c)) return COURSE[selected].name;
+    return NULL;
 }
 
 /* ---- a stage */
@@ -376,15 +425,16 @@ static void place(int u, int end, u8 code)
 
 /* Test Drive II's objects as this game's: signs stand on the right (bit 7: the left), things lie in one of four
  * strips of the right lane (bits 6, 7). */
-static void translate_objects(const u8 *img, int finish)
+static void translate_objects(const u8 *img, int finish, int stage)
 {
-    static const u8 SIGN[8] = { 0, 8, 5, 6, 7, 2, 3, 4 };  /* station, 30, 55, 65 mph, right, left, winding */
+    static const u8 SIGN[10] = { 0, 8, 5, 6, 7, 2, 3, 4, 13, 14 };     /* station, 30, 55, 65 mph, right, left, winding,
+                                                                         * passing lane, lane ends */
     memset(object, 0, sizeof object);
     for (int u = 0; u < finish; u++) {                     /* the signs first: their places matter most */
         u8 o = img[T_RECORDS + (img[T_STREAM + u] & 0x7F) * 4 + 3];
-        if (o < 1 || o > 7) continue;
+        if (o < 1 || o > 9 || (o > 7 && !amiga.signs)) continue;       /* the PC has no such signs: scenery.c */
         place(u, finish, SIGN[o]);
-        if (o >= 2 && o <= 4) place(u + 1, finish, SIGN[o] | 0x80);     /* the limits stand on both sides */
+        if ((o >= 2 && o <= 4) || o > 7) place(u + 1, finish, SIGN[o] | 0x80);     /* these stand on both sides */
     }
     for (int u = 0; u < finish - 100; u++) {
         u8 o = img[T_RECORDS + (img[T_STREAM + u] & 0x7F) * 4 + 3];
@@ -392,14 +442,32 @@ static void translate_objects(const u8 *img, int finish)
         /* rocks, oil, gravel, holes; those of the left lane (odd) would lie where this game has none */
         if (o >= 0x0D && o <= 0x14 && !(o & 1)) place(u, finish, (u8)(0x20 | (o - 0x0D) / 2 | (u * 7 & 3) << 6));
     }
+    /* The types there are only two to four, on some stages mostly the same one. Here they come in turns, mostly cars, few
+     * lorries; what each looks like is chosen when it comes (sim_amiga.c). Not all of them come, as there: the first three
+     * always, of the others a half on level 1, nearly all on level 12 (TD2EGA.EXE, 0x3BC6 and 0x8AE9). */
+    static const u8 TYPES[3][12] = { { 3, 4, 1, 3, 2, 4, 3, 0, 4, 3, 1, 2 },
+                                     { 3, 4, 0, 3, 2, 4, 3, 0, 4, 3, 1, 2 },         /* California: more lorries, with logs */
+                                     { 3, 0, 4, 1, 0, 2, 3, 0, 4, 3, 0, 2 } };       /* where its giant trees are */
+    const bool logs = (scenery_cars() || course_own_logs()) && !course_no_logs(stage);          /* the lorry with logs comes */
+    const u8 *types = TYPES[!logs ? 0 : course_giants(stage) ? 2 : selected == COURSE_CALIFORNIA];
+    const int chance = 127 + (course_level - 1) * 128 / (COURSE_LEVELS - 1);
     for (int way = 0; way < 2; way++) {
         const u8 *car = img + (way ? T_SAMEDIR : T_ONCOMING);
-        int length = rd(img + T_LENGTH);
+        int length = rd(img + T_LENGTH), next = way ? 4 + SDL_rand(4) : SDL_rand(12);     /* our way a lorry comes early */
         for (int i = 0; i < 50 && car[0]; i++, car += 8) {
             int u = rd(car + 2) * length / 1000;
-            if (u < finish - 100) place(u, finish - 60, (u8)((way ? 0x18 : 0x10) + (i * 3 + u) % 5));
+            if (i > 2 && SDL_rand(256) <= 256 - chance) continue;
+            if (u < finish - 100) place(u, finish - 60, (u8)((way ? 0x18 : 0x10) + types[next++ % 12]));
         }
     }
+    int cars = 0, lorries = 0;                             /* few cars our way: one of them is a lorry all the same */
+    for (int u = 0; u < finish; u++) {
+        cars += object[u] >= 0x18 && object[u] <= 0x1C;
+        lorries += object[u] == 0x18;
+    }
+    if (logs && cars && !lorries)
+        for (int u = 0, n = SDL_rand(cars); u < finish; u++)
+            if (object[u] >= 0x18 && object[u] <= 0x1C && n-- == 0) object[u] = 0x18;
 }
 
 /* The road's shape: the pitch in eighths, what is left over carried on to the next unit, so that every hill ends as high
@@ -433,7 +501,7 @@ static void translate_shape(const u8 *img, int finish)
         rest -= (s8)rec[best * 4 + 2] * 8;
         road[PREFIX + u] = (u8)best;
     }
-    road[PREFIX + finish] = 0xFF;                          /* the station: the car pulls in */
+    road[PREFIX + finish] = 0xFF;                          /* the end marker of this game */
 }
 
 static void translate_width(const u8 *img, int finish)
@@ -449,14 +517,45 @@ static void translate_width(const u8 *img, int finish)
         if (width[u] > width[u + 1] + 1 / 16.0f) width[u] = width[u + 1] + 1 / 16.0f;
 }
 
+/* The zones say how wide the land on the right is, from one end to the other, 512 = a lane; beyond it is the sea. */
+static void translate_shore(const u8 *img, int finish)
+{
+    for (int u = 0; u < finish; u++) shore[u] = NO_SEA;
+    for (int z = 0; z < 10 && rd(img + T_ZONES + 8 * z); z++) {
+        const u8 *p = img + T_ZONES + 8 * z;
+        int from = rd(p) - 30, to = rd(p + 2) - 30;        /* counted from 30 units before the start */
+        double a = (s16)rd(p + 4) / 256.0, b = (s16)rd(p + 6) / 256.0;     /* twice as wide as there: there is more to see */
+        for (int u = from < 0 ? 0 : from; u < to && u < finish; u++) {
+            double w = a + (b - a) * (u - from) / (to - from);
+            shore[u] = (float)(w < 0.1 ? 0.1 : w);
+        }
+    }
+}
+
+/* A sign or a tree near the sea stands on dry land: the coast goes round it. */
+static void dry_places(int finish)
+{
+    for (int u = 0; u < finish; u++) {
+        const Scenery *s = shore[u] < NO_SEA ? scenery_at((u16)(DS_TD2_ROAD + 1 + PREFIX + u)) : NULL;
+        if (!s || s->dir < 0) continue;
+        double need = 1.25 * (s->out + s->img->w * s->size / 2);          /* the drawn coast winds by a fifth */
+        for (int k = SDL_max(u - 24, 0); k <= u + 24 && k < finish; k++) {
+            double w = 0.1 + (need - 0.1) * (0.5 + 0.5 * cos((k - u) * SDL_PI_D / 25));
+            if (shore[k] < w) shore[k] = (float)w;
+        }
+    }
+}
+
 /* The flags of a record switch the sides of the road on and off: 02/10 barriers, 04/20 drops, 08/40 cliffs on the
  * right/left, 80 a narrow place. That is a tunnel where there are cliffs, a bridge (0xB6) where there are none. */
 static void translate_sides(const u8 *img, int finish)
 {
+    static bool bridge[MAX_UNITS];
     u8 side = 0;
     for (int u = 0; u < finish; u++) {
         side ^= img[T_RECORDS + (img[T_STREAM + u] & 0x7F) * 4] & 0xFE;
         tunnel[u] = side == 0xD6 || side == 0xBA;
+        bridge[u] = (side & 0xEC) == 0xA4;                 /* drops on both sides */
         beside[0][u] = side & 0x40 ? SIDE_ROCK : side & 0x20 ? SIDE_DROP : SIDE_OPEN;
         beside[1][u] = side & 0x08 ? SIDE_ROCK : side & 0x04 ? SIDE_DROP : SIDE_OPEN;
     }
@@ -487,6 +586,8 @@ static void translate_sides(const u8 *img, int finish)
         }
         ground[d] = img[T_COLOURS + d * 4 + 2] & 0x0F;
     }
+    for (int u = 0; u < finish; u++)
+        if (bridge[u]) beside[0][u] = beside[1][u] = SIDE_RAIL;
     /* the valley opens before the road comes to it, and closes after it */
     for (int u = 0; u < finish; u++) height[u] = 0;
     for (int d = 0; d < 2; d++)
@@ -508,19 +609,23 @@ void course_stage_begin(int stage)
     if (selected != COURSE_MOUNTAIN) {
         u8 *img = load_stage(COURSE[selected].file[stage]);
         if (img) {
-            units = rd(img + T_FINISH);
+            finish_unit = rd(img + T_FINISH);
+            units = SDL_min(finish_unit + AFTER, rd(img + T_LENGTH));
             translate_shape(img, units);
-            translate_objects(img, units);
             translate_width(img, units);
             translate_sides(img, units);
+            translate_shore(img, units);
             translated = true;
-            scenery_stage_begin(selected, stage, img, units, DS_TD2_ROAD + 1 + PREFIX);
+            scenery_stage_begin(selected, stage, img, units, finish_unit, DS_TD2_ROAD + 1 + PREFIX);
+            dry_places(units);
+            translate_objects(img, finish_unit, stage);          /* the cars go by the pictures there are */
             SDL_free(img);
             return;
         }
         selected = COURSE_MOUNTAIN;                        /* the file went away since the menu */
     }
     memcpy(mp(DGROUP, DS_RECORDS), own_road, sizeof own_road);
+    scenery_mountain_cars();
 }
 
 bool course_translated(void) { return translated; }
@@ -530,11 +635,19 @@ u16 course_road_start(int stage) { return translated ? DS_TD2_ROAD + 1 : DSW((u1
 /* The mountain road gives 46 seconds for 1000 units on every stage. */
 u16 course_par_time(int stage)
 {
-    return translated ? (u16)(units * 46 / 1000) : DSW((u16)(DS_STAGE_PAR_TIME + stage * 2));
+    return translated ? (u16)(finish_unit * 46 / 1000) : DSW((u16)(DS_STAGE_PAR_TIME + stage * 2));
 }
 
 u16 course_time_limit(int stage) { return DSW((u16)(DS_STAGE_CONST_B + (stage > 4 ? 4 : stage) * 2)); }
 u16 course_score_factor(int stage) { return DSW((u16)(DS_STAGE_SCORE_FACTOR + (stage > 4 ? 4 : stage) * 2)); }
+
+int course_stage_length(void) { return translated ? finish_unit : 0; }
+
+/* As in the original: the lines are 23 units and 1 unit before the finish, and there is petrol for 90 units more. */
+static u16 stop_unit(int u) { return translated ? (u16)(DS_TD2_ROAD + 1 + PREFIX + u) : 0; }
+u16 course_stop_from(void) { return stop_unit(finish_unit - 23); }
+u16 course_stop_to(void) { return stop_unit(finish_unit - 1); }
+u16 course_dry_at(void) { return stop_unit(SDL_min(finish_unit + 90, units - 50)); }
 
 static int unit_of(u16 pos) { return (int)pos - (DS_TD2_ROAD + 1 + PREFIX); }
 
@@ -564,6 +677,7 @@ float course_rock(u16 pos, int dir)
     return rock[dir > 0][near_unit(pos)];
 }
 
+float course_shore(u16 pos) { return translated ? shore[near_unit(pos)] : NO_SEA; }
 u8   course_ground(int dir) { return ground[dir > 0]; }
 float course_height(u16 pos) { return translated ? height[near_unit(pos)] : 1; }
 bool course_has_rock(void) { return !translated || rocks; }

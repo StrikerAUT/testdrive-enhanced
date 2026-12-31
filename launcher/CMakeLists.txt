@@ -6,7 +6,7 @@
 # or, from the main project, -DTDE_LAUNCHER=ON builds it next to testdrive-enhanced.exe.
 # Needs wxWidgets 3.2 (MSYS2: mingw-w64-x86_64-wxwidgets3.2-msw; Debian and Ubuntu: libwxgtk3.2-dev).
 cmake_minimum_required(VERSION 3.24)
-project(tde_launcher LANGUAGES CXX)
+project(tde_launcher LANGUAGES C CXX)
 if(WIN32)
     enable_language(RC)
 endif()
@@ -29,10 +29,12 @@ add_executable(tdelauncher WIN32
     keys.cpp
     launcher.cpp
     settings.cpp
+    ../src/adf.c  # reads the Amiga disk images, as in the game
 )
 set_target_properties(tdelauncher PROPERTIES OUTPUT_NAME "Test Drive Enhanced" CXX_EXTENSIONS OFF)
 target_compile_features(tdelauncher PRIVATE cxx_std_17)
 target_link_libraries(tdelauncher PRIVATE ${TDL_WX_LIBRARIES})
+set_source_files_properties(../src/adf.c PROPERTIES C_STANDARD 11)
 # Built from the main project: beside testdrive-enhanced.exe, where it looks for it.
 if(NOT PROJECT_IS_TOP_LEVEL)
     set_target_properties(tdelauncher PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR})

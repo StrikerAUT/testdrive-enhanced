@@ -2,17 +2,71 @@
 
 ## Unreleased
 
+- On the courses of Test Drive II the log lorry also drives our way and can be overtaken. Its back is drawn anew, as large as
+  its front (`tools/make_log_truck.py`). It is the first lorry to overtake on a stage; in California it comes more often, in
+  both directions, above all among the giant trees. It never comes where there are palms or cacti: from Santa Barbara on
+  and on the desert stages of Master Scenery.
+- The PC version has it in California and Master Scenery as well, in the 16 colours of the EGA and by the same rules, also without the files of
+  Test Drive II's Amiga version. Its other lorry there is this game's.
+- In the European Challenge and the Northern Germany Challenge a European lorry carries the logs instead, on all the
+  stages: a Mercedes-Benz 1320 drawn for this game (`tools/make_euro_truck.py`), in the Amiga's colours or, in the PC
+  version, in the 16 of the EGA, also without the files of Test Drive II's Amiga version.
+- The cattle lorry drives in the European Challenge only.
+- An Audi 100 of 1985, drawn for this game (`tools/make_audi.py`), takes the place of the American limousine in the European
+  Challenge, in both versions, and with the Amiga's vehicles in the Northern Germany Challenge.
+- The Saab is very rare in the Master Challenge and the California Challenge, in both versions.
+- The PC version has the cars of Test Drive II's own PC version, in the 16 colours of the EGA and up to four paints, on the
+  mountain road and all other courses: no car in the Amiga's colours drives there any more, unless the Amiga vehicles are chosen. Copy all files of the PC
+  version into `Game TD2`, not only the stages (`TDS2CAR1.PES` and so on). Without them this game's EGA cars drive.
+- The police of the six countries drives in the PC version's European Challenge as well, and the German one in its Northern
+  Germany Challenge, in the 16 colours of the EGA (`tools/make_police_ega.py`) and with the countries' sirens.
+- The van and the Mercedes of Test Drive II, each in four colours, drive on the mountain road as well, in turns with the cars
+  there, in both versions, if the pictures of the same version are there. The traffic is no denser than before.
+- The American lorry with logs is a rare guest on the last two stages of the mountain road, in both directions.
+- The tyres of the Jeep Cherokee and of the Audi roll: while they drive, the blocks of their tread are blurred into its
+  grooves, so they no longer seem to float over the road. In a crash and in the pause, when they stand, the tread is seen as drawn.
+- The sound of a crash: on the courses of Test Drive II the original one of its Amiga version, from the disk The Duel or the
+  WHDLoad version; on the mountain road one the game makes itself, as the original is silent there on the Amiga.
+- A crash sound of your own is chosen in the launcher, a WAV or an MP3 (`--crash-sound`). `assets/crash.wav` is no longer
+  looked for.
+- The courses of Test Drive II have its twelve levels: Left and Right in the choice of courses, or `--td2-level`. As
+  there, the level says how many of a stage's cars are on the road: about half on level 1, where the game starts, nearly
+  all on level 12. Until now all of them came. The mountain road stays as it is.
+- More variety in the traffic there: the cars of all its sceneries, most of them in three or four colours, and with the
+  Amiga vehicles also this game's from the Amiga. The one that has not come for the longest time comes next.
+- With the Amiga vehicles no EGA car drives on the courses of Test Drive II any more: the police of Master Scenery and
+  California is always the Amiga's, and the traffic without the pictures of Test Drive II as well.
+- The rear of the Jaguar XJ220 in the name entry and the score tables is drawn anew in the pixel style and to the scale of
+  the other cars, in the PC and the Amiga version: it was too narrow and too high.
+- A box says PAUSE while the drive is paused (the P key), in the PC version and with the Amiga features. Any key goes on.
+- The launcher has a row for each set of files: TD1 PC files, TD1 Amiga ADF disk, TD2 PC files, TD2 Amiga ADF disks, TD2
+  Amiga WHDLoad folder (optional) and the program. It says which courses get the Amiga's scenery and what is missing.
+- The scenery of Test Drive II is read straight from the images of its Amiga disks (`--td2-disks`) or from its WHDLoad
+  folder (`--td2-whdload`), besides `Game TD2/Amiga` as before. North Germany is only in the WHDLoad version.
+- At the end of the title sequence ENHANCED comes up from below in the lettering of the logo and pushes TEST DRIVE up,
+  in the PC version and with the Amiga title sequence, each in its own colours.
 - A choice of courses after the title sequence, before the car selection: the mountain road of the game and the
   sceneries of Test Drive II, Master Scenery, California, Europe and North Germany, each with a map, its stages and miles.
 - The courses of Test Drive II need the files of its PC version (`TDS20.DAT` and so on) in a folder `Game TD2` beside the
   program, or in the one given with `--td2-dir`. None are included. Without them the mountain road is there as before.
 - Their stages are driven on this game's road, with Test Drive II's bends, hills, third lanes, signs, obstacles, radar
-  traps and traffic. There are no bridges yet.
+  traps and traffic.
+- Bridges where Test Drive II has them, over a river with banks, with a railing the car hits.
+- The sea beside the coast roads of California, Europe and North Germany, with beach and surf. The coast goes round signs
+  and trees, so that they stand on dry land. A car that drives into the sea crashes.
+- The traffic of Test Drive II on its courses, in both directions and in the mirror: Mercedes, Thunderbird, van and log
+  lorry, in Europe others, also a Beetle. They come from the
+  Amiga version's folder `scen`; without it the cars are this game's.
 - Tunnels where Test Drive II has them: a concrete portal in the mountain, walls and lamps, daylight at the end and a dark
   mirror. The wall is on both sides there: to the left the car hits it instead of falling down the hillside.
 - The landscape of Test Drive II: meadows, desert and sand in its colours, with rock or a drop on either side of the road
   where it has them, also both at once. On open land the car can leave the road and come back; it slows down to about
   35 mph there. On the right it can now go over the edge as well.
+- With the Amiga vehicles, the European Challenge has the police of its six countries instead of the American car: a
+  Porsche in the Netherlands, a BMW in Germany, a Volvo in Switzerland, an Alfa Romeo in Italy, the Gendarmerie's Peugeot
+  in France and a patrol car in Spain. They have flashing blue lights and brake lights, and each its own siren in the
+  style of the late 1980s, mostly horns with two notes. Every one of these stages has at least one radar trap. The BMW
+  is the police of the Northern Germany Challenge as well.
 - Trees, cacti, windmills, castles, ruins, place-name signs and the horizons of Test Drive II, from its Amiga version: put
   the files of its folder `scen` into `Game TD2/Amiga`. None are included; without them the landscape stays empty. They
   stand where the original has them, or as densely. Off the road the car crashes into trees, buildings and signs, not
@@ -22,13 +76,30 @@
 - The courses of Test Drive II end as it does: at its petrol station, with the driver leaning on your car and the
   policewoman. She winks at him, or, if you left the police behind during the drive or they are still after you at the
   finish, she arrests him and the sentence is read. This needs the folders `pics` and `cars` of the Amiga version in
-  `Game TD2/Amiga` as well as `scen`; without them the course ends at the dealership as before. The stations between the
-  stages are still those of Test Drive.
+  `Game TD2/Amiga` as well as `scen`; without them the course ends at the dealership as before.
 - The Jaguar XJ220 at the petrol station is the one of the car selection. In both places it is drawn to the scale of the
   Testarossa now, and its wheels are round on the screen and as large as rims of 17 and 18 inches should be.
+- Amiga showroom with the XJ220: the backdrop is the dark blue of the other cars' pictures, with their thin frame and
+  the shadow under the car.
 - Amiga petrol station with the XJ220: the ICE sign behind the car is whole.
-- North Germany is put together from the PC's stages that match those of the Amiga disk.
-- Every course has its own high scores.
+- North Germany is put together from the PC's stages that match those of the Amiga disk. It is the Northern Germany
+  Challenge, an unofficial fan expansion by mombasajoe; the course menu names its author.
+- The petrol stations between the stages of these courses are Test Drive II's too, with its figures: the stage's miles,
+  time, average speed and points, and those of the course so far. They follow the end as well. As in the original games
+  each station gives two lives; the PC version still sends a driver home who averages less than 50 mph. Without the
+  Amiga version's files the station is this game's.
+- The petrol station of these courses stands beside the road, and as in Test Drive II you stop there yourself: between the
+  two lines across the road, in the right lane. At the last finish, under a FINISH banner, either lane will do. Whoever
+  drives past runs out of gas and loses a life and 20 seconds; the drive goes on at the station, after an enjoyable walk.
+  The mountain road's car still pulls in by itself. The building needs `pics/road.shp` of the Amiga version.
+- Test Drive II's graffiti, a smiley, a heart and "Sore heads", on its courses with long rock faces; the places are chosen
+  anew for every drive.
+- Test Drive II's signs before a passing lane and its end.
+- Every course has its own high scores, named in the title of the table, and the course menu shows its best. They start
+  with some names of the Amiga's and the PC version's tables and made-up ones like Disk Swapper and Guru Meditation. After the title sequence the tables take turns, the
+  mountain road's first, each for 8 seconds; a key or fire ends it. The launcher has a reset button for each course and
+  one for all (`--reset-scores=mountain`, `master`, `california`, `europe`, `germany`; `--reset-scores` alone: all).
+- The launcher has a field for the folder of Test Drive II and says which courses are there.
 - Developer aid: `TD_ENH_COURSE=n` (0..4).
 
 ## StrikerAUT build 8 (based on v1.2.0)

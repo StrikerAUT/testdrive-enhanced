@@ -145,13 +145,19 @@ void draw_buffer_overlays(void)
         ticket_speed();
     }
     if (DSB(DS_g_stageEvent) != 2) return;
-    if (!course_is_last(DSS(DS_g_stage)) || td2_ending_ready()) {   /* ENH: Test Drive II ends at a station */
+    const char *s = stage_end_text();
+    if (s) {
         gfx_set_text_colours(3, 0);
-        draw_text_centered((const char *)mp(DGROUP, 0x1FF7), 0x50);    /* " Pulling into the gas station... " */
-    } else if (DSB(DS_ending_shown) != 1) {
-        gfx_set_text_colours(3, 0);
-        draw_text_centered((const char *)mp(DGROUP, 0x2019), 0x50);    /* " Pulling into the dealership... " */
+        draw_text_centered(s, 0x50);
     }
+}
+
+const char *stage_end_text(void)
+{
+    if (sim_gas != GAS_FINE) return " You're out of gas! ";                 /* ENH */
+    if (!course_is_last(DSS(DS_g_stage)) || td2_ending_ready())             /* ENH: Test Drive II ends at a station */
+        return (const char *)mp(DGROUP, 0x1FF7);                            /* " Pulling into the gas station... " */
+    return DSB(DS_ending_shown) != 1 ? (const char *)mp(DGROUP, 0x2019) : NULL;   /* " Pulling into the dealership... " */
 }
 
 /* 0x38EB dealership_ending — §4.9 */

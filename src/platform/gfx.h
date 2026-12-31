@@ -35,6 +35,8 @@ void gfx_set_output_scale(int k);  /* 1..8, frame = 320k x 200k; the EGA image i
 int  gfx_output_scale(void);
 u32  gfx_palette_rgb(u8 idx);
 const u8 *gfx_ega_plane(int k);   /* read-only view of EGA plane k (40 bytes per row) */
+void gfx_ega_get(u8 *pix);         /* the screen as 320 x 200 colour numbers, and back */
+void gfx_ega_put(const u8 *pix);
 void gfx_set_overlay(bool (*dirty)(void), void (*draw)(u32 *xrgb, int scale));
 
 /* ---- primitives */

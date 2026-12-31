@@ -2,13 +2,18 @@
 #include "game.h"
 
 #include <wx/dir.h>
+#include <wx/ffile.h>
 #include <wx/filename.h>
 #include <wx/log.h>
 #include <wx/stdpaths.h>
 #include <wx/utils.h>
 
+#include <cstring>
 #include <string>
+#include <utility>
 #include <vector>
+
+#include "../src/adf.h"
 
 const AmigaFeature AMIGA_FEATURES[] = {
     {"intro", "AmigaIntro", "Amiga &intro", "The Amiga title sequence instead of the DOS one.", false},
@@ -61,6 +66,116 @@ wxString LauncherDir() { return wxFileName(wxStandardPaths::Get().GetExecutableP
 wxString DefaultGameDir() { return wxFileName(LauncherDir(), "Game").GetFullPath(); }
 wxString DefaultAmigaDisk() { return wxFileName(LauncherDir(), "Game Amiga").GetFullPath(); }
 
+wxString DefaultTd2Dir() { return wxFileName(LauncherDir(), "Game TD2").GetFullPath(); }
+
+wxString DefaultTd2Disks() { return wxFileName(LauncherDir(), "Game TD2 ADF").GetFullPath(); }
+wxString DefaultTd2Whdload() { return wxFileName(DefaultTd2Dir(), "Amiga").GetFullPath(); }
+
+namespace {
+
+// The Amiga files of Test Drive II where the game looks for them (src/td2_files.c).
+class Td2Amiga {
+public:
+    Td2Amiga(const wxString& dir, const wxString& disks, const wxString& whdload) {
+        if (!whdload.empty()) AddRoot(FilesRoot(whdload, 0));
+        if (!dir.empty()) AddRoot(wxFileName(dir, "Amiga").GetFullPath());
+        wxString folder = disks;
+        if (wxFileName::FileExists(folder)) folder = wxFileName(folder).GetPath();
+        if (folder.empty() || !wxFileName::DirExists(folder)) return;
+        wxDir open(folder);
+        wxString name;
+        for (bool more = open.IsOpened() && open.GetFirst(&name, wxEmptyString, wxDIR_FILES); more; more = open.GetNext(&name)) {
+            const wxString ext = wxFileName(name).GetExt().Lower();
+            zips_ |= ext == "zip";
+            if (ext != "adf" || disks_.size() >= 32) continue;
+            wxLogNull quiet;
+            wxFFile file(wxFileName(folder, name).GetFullPath(), "rb");
+            if (!file.IsOpened() || file.Length() <= 0 || file.Length() > 0x400000) continue;
+            std::vector<u8> data(static_cast<size_t>(file.Length()));
+            Adf adf;
+            if (file.Read(data.data(), data.size()) == data.size() && adf_open(&adf, data.data(), data.size()))
+                disks_.push_back(std::move(data));
+        }
+    }
+
+    bool Has(const char* dir, const wxString& name) const {
+        for (const wxString& root : roots_)
+            for (const wxFileName& path : {wxFileName(wxFileName(root, dir).GetFullPath(), name), wxFileName(root, name)})
+                if (path.FileExists()) return true;
+        const wxString path = wxString(dir) + "/" + name;
+        for (const std::vector<u8>& data : disks_) {
+            Adf adf;
+            if (adf_open(&adf, data.data(), data.size()) && adf_find(&adf, path.utf8_str())) return true;
+        }
+        return false;
+    }
+
+    bool OnlyZips() const { return disks_.empty() && zips_; }
+
+private:
+    void AddRoot(const wxString& root) {
+        if (!root.empty() && wxFileName::DirExists(root)) roots_.push_back(root);
+    }
+
+    // The folder in `dir`, or in one inside it, that has "scen" or the files of "scen" in it.
+    static wxString FilesRoot(const wxString& dir, int depth) {
+        if (!wxFileName::DirExists(dir)) return wxString();
+        if (wxFileName::DirExists(wxFileName(dir, "scen").GetFullPath())) return dir;
+        for (const char* mark : {"sc1_gasstation", "rock_gasstation", "euro_gasstation", "ger_gasstation"})
+            if (wxFileName::FileExists(wxFileName(dir, mark).GetFullPath())) return dir;
+        if (depth >= 3) return wxString();
+        wxLogNull quiet;
+        wxDir open(dir);
+        wxString name;
+        for (bool more = open.IsOpened() && open.GetFirst(&name, wxEmptyString, wxDIR_DIRS); more; more = open.GetNext(&name)) {
+            const wxString found = FilesRoot(wxFileName(dir, name).GetFullPath(), depth + 1);
+            if (!found.empty()) return found;
+        }
+        return wxString();
+    }
+
+    std::vector<wxString> roots_;
+    std::vector<std::vector<u8>> disks_;
+    bool zips_ = false;
+};
+
+}  // namespace
+
+Td2Files FindTd2(const wxString& dir, const wxString& disks, const wxString& whdload) {
+    // the stages of each course (src/course.c); North Germany is made of the others' stages
+    static const struct { const char* name; const char* scenery; const char* stages[8]; } COURSES[] = {
+        {"Master Scenery", "sc1", {"TDS20", "TDS21", "TDS22", "TDS23", "TDS24", "TDS25"}},
+        {"California", "rock", {"CCC0", "CCC1", "CCC2", "CCC3", "CCC4", "CCC5", "CCC6"}},
+        {"Europe", "euro", {"EC_0", "EC_1", "EC_2", "EC_3", "EC_4", "EC_5"}},
+        {"North Germany", "ger", {"CCC6", "TDS22", "EC_3", "CCC2", "TDS24", "EC_5", "EC_1"}},
+    };
+    Td2Files found;
+    const Td2Amiga amiga(dir, disks, whdload);
+    const bool there = !dir.empty() && wxFileName::DirExists(dir);
+    for (const auto& course : COURSES) {
+        ++found.all;
+        bool complete = there, scenery = true;
+        int stages = 0;
+        for (const char* stage : course.stages) {
+            if (!stage) continue;
+            if (complete) complete = !FindFile(dir, wxString(stage) + ".DAT").empty();
+            scenery = scenery && amiga.Has("scen", wxString::Format("%s_roaddata%d", course.scenery, stages++));
+        }
+        if (!complete) continue;
+        ++found.count;
+        found.courses += (found.courses.empty() ? "" : ", ") + wxString(course.name);
+        if (scenery) {
+            ++found.sceneries;
+            found.scenery += (found.scenery.empty() ? "" : ", ") + wxString(course.name);
+        } else if (!strcmp(course.scenery, "ger")) {
+            found.germany = true;
+        }
+    }
+    found.stations = amiga.Has("pics", "road.shp") && amiga.Has("pics", "endgame.shp") && amiga.Has("cars", "f40.gas.p");
+    found.zipped = amiga.OnlyZips();
+    return found;
+}
+
 wxString DefaultProgram() {
     wxFileName name(LauncherDir(), "testdrive-enhanced");
 #ifdef __WXMSW__
@@ -95,9 +210,9 @@ wxString FindAmigaDisk(const wxString& path) {
     return wxString();
 }
 
-bool ResetScores(const GameOptions& o, bool& changed, wxString& error) {
+bool ResetScores(const GameOptions& o, const wxString& course, bool& changed, wxString& error) {
     changed = false;
-    std::vector<wxString> args{o.program, "--reset-scores", "--game-dir", o.gameDir};
+    std::vector<wxString> args{o.program, course.empty() ? wxString("--reset-scores") : "--reset-scores=" + course, "--game-dir", o.gameDir};
     if (!o.amiga.empty()) args.insert(args.end(), {"--amiga", o.amiga, "--amiga-disk", o.amigaDisk});
     std::vector<std::wstring> wide;
     for (const wxString& a : args) wide.push_back(a.ToStdWstring());
@@ -135,6 +250,10 @@ bool LaunchGame(const GameOptions& o, wxString& error) {
     if (!o.siren) args.push_back("--no-siren");
     if (!o.keys.empty()) args.insert(args.end(), {"--keys", o.keys});
     if (!o.amiga.empty()) args.insert(args.end(), {"--amiga", o.amiga, "--amiga-disk", o.amigaDisk});
+    if (!o.td2Dir.empty()) args.insert(args.end(), {"--td2-dir", o.td2Dir});
+    if (!o.td2Disks.empty()) args.insert(args.end(), {"--td2-disks", o.td2Disks});
+    if (!o.td2Whdload.empty()) args.insert(args.end(), {"--td2-whdload", o.td2Whdload});
+    if (!o.crashSound.empty()) args.insert(args.end(), {"--crash-sound", o.crashSound});
 
     std::vector<std::wstring> wide;
     for (const wxString& a : args) wide.push_back(a.ToStdWstring());

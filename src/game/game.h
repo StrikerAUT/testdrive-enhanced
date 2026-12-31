@@ -23,6 +23,7 @@ void fill_scenery_above_road(void);     /* 0x2EDC */
 void draw_road_mirror(void);            /* 0x2F7A */
 void draw_mirror_background(void);     /* 0x33FB */
 void draw_buffer_overlays(void);        /* 0x349D */
+const char *stage_end_text(void);       /* what they say while the car rolls to a stop, or NULL */
 void draw_gear_box(void);               /* 0x351A */
 void draw_dashboard_dynamic(void);      /* 0x35C6 */
 void sim_police_begin(void);            /* ENH: a new drive */

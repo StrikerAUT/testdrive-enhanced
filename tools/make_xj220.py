@@ -6,8 +6,8 @@
 The car is not in the original game, so its files are shipped with the program, in the game's own formats:
     assets/xj220/pc/     XJ220.PES .BIN .SS, XJ220SB.PES, XJ220LL.PES (name entry), XJ220SL.PES (score table)
     assets/xj220/amiga/  XJ220.B .SS .ST .ST.Shp .SB, XJ220Dash(.Shp), XJ220Logo(.Shp .Pal), XJ220GasCar
-The formats: ENGINE.md and FORMATS.md of test-drive-sdl3. The pictures are 320 x 200 (cockpit, showroom) and
-224 x 128 (rear), each in an EGA and an Amiga version that lie exactly over each other.
+The formats: ENGINE.md and FORMATS.md of test-drive-sdl3. The pictures are 320 x 200, each in an EGA and an
+Amiga version that lie exactly over each other. The rear for the high scores is drawn in xj220_rear.py.
 """
 import math
 import struct
@@ -16,6 +16,8 @@ from pathlib import Path
 
 import numpy as np
 from PIL import Image, ImageDraw
+
+import xj220_rear as rear
 
 ROOT = Path(__file__).resolve().parent.parent / "assets" / "xj220"
 SRC, PC, AM = ROOT / "source", ROOT / "pc", ROOT / "amiga"
@@ -488,34 +490,6 @@ def window(a, step, colours, hand=None):
 
 # ---------------------------------------------------------------------------------------------- the car from behind
 
-REARLINE = [(56, 10), (62, 4), (70, 1), (110, 0), (150, 1), (166, 4), (172, 12), (186, 22), (204, 24), (213, 31), (218, 42), (220, 56), (220, 60),
-            (216, 62), (216, 95), (215, 103), (214, 118), (208, 121), (180, 121), (176, 112), (172, 107), (48, 107), (45, 118), (38, 121),
-            (12, 121), (8, 114), (7, 90), (6, 62), (4, 59), (4, 55), (6, 45), (8, 33), (8, 26), (14, 24), (30, 22), (42, 21)]
-PLATE = (85, 73, 56, 13)
-
-
-def plate_picture(w, h):
-    """The badge (source/plate.png) on a white number plate."""
-    im = Image.open(SRC / "plate.png").convert("RGBA")
-    white = Image.new("RGBA", im.size, (255, 255, 255, 255))
-    white.alpha_composite(im)
-    g = white.convert("L").crop((18, 190, 430, 256)).resize((w - 4, h - 4), Image.Resampling.BOX)
-    out = np.full((h, w), 255.)
-    out[2:-2, 2:-2] = np.asarray(g)
-    out[0] = out[-1] = out[:, 0] = out[:, -1] = 85
-    return np.repeat(out[..., None], 3, axis=2)
-
-
-def rear(name, pc):
-    a = load(name).astype(float)
-    m = poly(REARLINE, (224, 128))
-    x, y, w, h = PLATE
-    p = plate_picture(w, h)
-    a[y:y + h, x:x + w] = p
-    a[~m] = 0
-    return a.astype(int), m
-
-
 # ---------------------------------------------------------------------------------------------- the PC's files
 
 def mirror_frame():
@@ -623,21 +597,11 @@ def make_pc(view):
     (PC / "XJ220.SS").write_bytes(f"{len(names)} {len(names)}\r\nfrmAfrmBfrmC\r\nrrmArrmBrrmC\r\n{''.join(names)}\r\n".encode())
 
     # ---- the high scores
-    r, _ = rear("rear_pc.png", True)
-    big = ega(r)
-    lamp = r[..., 0] - r[..., 1] > 45
-    big[lamp] = np.where(r[..., 0] > 195, RED, 4)[lamp]
-    (PC / "XJ220LL.PES").write_bytes(archive([("xj22", sprite(big[:122], 48, 14))]))
-    s, _ = rear("rear_amiga.png", False)
-    s = np.concatenate([s[:124], np.zeros((0, 224, 3), int)])
-    im = Image.fromarray(s.astype(np.uint8)).resize((56, 31), Image.Resampling.BOX)
-    v = np.asarray(im).astype(float)
-    small = ega((v * 1.25).clip(0, 255).astype(int))
-    grey = np.abs(v.max(2) - v.min(2)) < 60
-    small[grey] = np.array([0, 9, 6, 15])[np.digitize(v.mean(2) * 1.25, [38, 115, 205])][grey]
-    out = np.zeros((31, 64), int)
-    out[:, 4:60] = small
-    (PC / "XJ220SL.PES").write_bytes(archive([("xj22", sprite(out, 0, 0, (32, 15)))]))
+    big = rear.pc()
+    (PC / "XJ220LL.PES").write_bytes(archive([("xj22", sprite(big, 40, 14))]))
+    out = np.zeros((26, 72), int)
+    out[:, 3:69] = rear.ega(rear.small())
+    (PC / "XJ220SL.PES").write_bytes(archive([("xj22", sprite(out, 0, 0, (36, 13)))]))
 
     if view:
         sheet = np.zeros((600, 640), int)
@@ -649,8 +613,8 @@ def make_pc(view):
         sheet[200:280, 320:] = ega(window(rgb, 12, col, 0))[:80]
         sheet[300:320, 320:368] = ega(window(rgb, 5, col))[18:38, 120:168]
         sheet[320:384, 320:] = np.where(gm[13:77], g, 3)
-        sheet[400:522, 0:224] = big[:122]
-        sheet[400:431, 240:304] = out
+        sheet[400:498, 0:240] = big
+        sheet[400:426, 248:320] = out
         Image.fromarray(EGA[sheet].astype(np.uint8)).resize((1280, 1200), 0).save(view / "pc.png")
 
 
@@ -732,20 +696,25 @@ def make_amiga(view):
     sheet_margins(art)
     name = (YY < 22) & (XX < 52) & ((art.sum(2) > 330) | (art[..., 1] > 70))
     people = [0xEB9, 0xC86, 0x742, 0xEEE, 0xAAB]
-    back = [0x222, 0x118, 0x22C]
+    back = [0x002, 0x004, 0x006]                                   # as in the disk's five pictures
     cols = quantise(np.concatenate([art[car], art[name]]), 28 - 5, [0] + people)
     pal = [0] + cols + people + back
     sx = nearest(art, pal, range(29))
-    level = backdrop(art[..., 2]) / 17.0
-    t = (BAYER[YY & 3, XX & 3] + .5) / 16
-    blue = np.where(level > 8, np.where((level - 8) / 4 > t, 31, 30), np.where(level / 8 > t, 30, 0))
-    floor = np.where(long(art).sum(2) / 3 / 34 > t * .8 + .1, 29, 0)
+    # The backdrop of the disk's pictures: from near black to dark blue in three shades that are sprinkled into each
+    # other, a thin blue frame, no floor, and the car's shadow.
+    noise = np.random.default_rng(220).random((200, 320))
+    blue = np.where((YY - 28) / 25 > noise, 30, 29)
+    blue = np.where((YY - 50) / 29 > noise, 31, blue)
+    blue[(YY == 0) | (XX == 0) | (XX == 319)] = 31
+    edge = ((XX - 163) / 143) ** 2 + ((YY - 73) / 4.5) ** 2
+    shadow = edge + (noise - .5) * .25 < 1
+    blue[shadow] = nearest(np.full((1, 3), 17), pal, range(29))[0]
     rgb = np.where(car[..., None], art, 0)
     lcar = long(car)
     showroom_car.glass = long(rgb)[22:31, 166].copy()
-    pic = np.where(lcar, nearest(showroom_car(rgb), pal, range(29)), np.where(YY >= 64, floor, blue))
+    pic = np.where(lcar, nearest(showroom_car(rgb), pal, range(29)), blue)
     pic = np.where(moved(name), moved(sx), pic)
-    pic[81:] = 0
+    pic[82:] = 0
     (AM / "XJ220.ST").write_bytes(ilbm(pic, pal))
     window.glass = rgb.copy()
     p12 = {"back": 0x111, "seat": 0x334, "rim": 0x555, "H": 0x742, "S": 0xEB9, "s": 0xC86, "G": 0x000, "T": 0xEEE, "t": 0xAAB, "edge": 0xAAB}
@@ -782,15 +751,14 @@ def make_amiga(view):
     (AM / "XJ220GasCar").write_bytes(ilbm(g, gpal + [0] * (32 - len(gpal))))
 
     # ---- the high scores
-    r, m = rear("rear_amiga.png", False)
-    pal2 = [0, 0xCCC] + quantise(r[m], 30, [0, 0xCCC])
+    pal2 = [0, 0xCCC] + rear.amiga_colours()
+    pal2 += [0] * (32 - len(pal2))
     big = np.zeros((200, 320), int)
-    big[12:134, 48:272] = np.where(m, nearest(r, pal2), 0)[:122]
+    big[14:112, 40:280] = rear.amiga(pal2)
     (AM / "XJ220Logo").write_bytes(ilbm(big, pal2))
-    v = np.asarray(Image.fromarray(r.astype(np.uint8)).crop((0, 0, 224, 124)).resize((56, 31), Image.Resampling.BOX)).astype(int)
-    pal3 = [0, 0xCCC] + quantise(v, 30, [0, 0xCCC])
-    small = np.zeros((31, 64), int)
-    small[:, 4:60] = nearest(v, pal3)
+    pal3 = pal2
+    small = np.zeros((26, 80), int)
+    small[:, 1:67] = rear.index(rear.small(), pal3)
     (AM / "XJ220Logo.Shp").write_bytes(archive([("logo", shape(small, 0, 0))], True))
     (AM / "XJ220Logo.Pal").write_text("".join(f"{c:03X}\n" for c in pal3), newline="\n")
 
@@ -811,7 +779,7 @@ def make_amiga(view):
         sheet_[200:290, 320:] = rgb12(pal)[np.where(car, w1, 0)][:90]
         sheet_[290:400, 320:] = np.where((g > 0)[..., None], rgb12(gpal)[g], (90, 120, 90))[90:200]
         sheet_[400:600, :320] = rgb12(pal2)[big]
-        sheet_[400:431, 340:404] = rgb12(pal3)[small]
+        sheet_[400:426, 340:420] = rgb12(pal3)[small]
         Image.fromarray(sheet_.astype(np.uint8)).resize((1280, 1200), 0).save(view / "amiga.png")
 
 

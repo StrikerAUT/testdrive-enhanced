@@ -5,6 +5,7 @@
 #include "sim_amiga.h"
 #include "../amiga_opts.h"
 #include "../course.h"
+#include "../scenery.h"
 #include "../enhanced/enhanced.h"
 
 /* ------------------------------------------------------------------------------------------------
@@ -486,7 +487,8 @@ void draw_road_mirror(void)
     st.n = 0;
     struct { int n; u16 e, art; } am[11];                 /* AMIGA vehicles: the stack depth, entry and look */
     int nam = 0;
-    if (amiga.vehicles) enh_mirror_begin();
+    const bool pictures = enh_traffic_pictures();
+    if (pictures) enh_mirror_begin();
 
     fill_road_scanlines(true);
     u16 bp = 2;
@@ -572,7 +574,7 @@ void draw_road_mirror(void)
                         if (d < DSW(DS_xclip_px)) {
                             fs_push_frame(&st, d, ax, (u16)(e + 0x1173), (u16)(e + 0x1177),
                                           DSW(DS_xclip_bytes), DSW(DS_crest_sy));
-                            if (amiga.vehicles && DSW((u16)(si + CAR_ART)) != CAR_EGA) {   /* AMIGA vehicles */
+                            if (pictures && DSW((u16)(si + CAR_ART)) != CAR_EGA) {   /* AMIGA vehicles */
                                 am[nam].n = st.n;
                                 am[nam].art = DSW((u16)(si + CAR_ART));
                                 am[nam++].e = e;
@@ -603,7 +605,7 @@ void draw_road_mirror(void)
                     u16 x = b;
                     u16 e = (u16)(scale_entry(cop_row(bp), DS_traffic_scale_mirror) + 0x1303);
                     u16 y = (u16)(DSW((u16)(DS_row_sy_mirror + bp)) + 0x1B);
-                    bool flash = !(DSB(DS_g_stageTime) & 8), am_cop = amiga.vehicles && enh_cop_amiga();
+                    bool flash = !(DSB(DS_g_stageTime) & 8), am_cop = enh_cop_amiga();
                     if (flash && !am_cop)
                         fs_push_frame(&st, x, y, (u16)(e + 0x50), (u16)(e + 0x54), DSW(DS_xclip_bytes), DSW(DS_crest_sy));
                     fs_push_frame(&st, x, y, e, (u16)(e + 4), DSW(DS_xclip_bytes), DSW(DS_crest_sy));
@@ -640,7 +642,7 @@ void draw_road_mirror(void)
         u16 bx = fs_pop(&st);
         CSW(GFX_CUR_CLIP_X1) = bx;
         CSW(GFX_CUR_CLIP_Y1) = (u16)(ax + 0x1B);
-        if (amiga.vehicles) {                             /* AMIGA vehicles: on the layer over the mirror */
+        if (pictures) {                                   /* AMIGA vehicles: on the layer over the mirror */
             const u16 *w = &st.w[st.n - 8];               /* y, x, or seg, off, y, x, and seg, off */
             s16 x = (s16)w[1], y = (s16)w[0];
             if (nam > 0 && am[nam - 1].n == n) {          /* popped in the reverse order */

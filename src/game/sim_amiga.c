@@ -4,12 +4,16 @@
  * renderer; the DOS one keeps lists, so its rules are carried over, not its code. Not bound by the faithful-port
  * rules (ENGINE.md). Speeds here are in the DOS units: sub-units (1/90 of a road unit) per tick, which is about
  * mph (the speed's high byte is the player's step). */
+#include <SDL3/SDL.h>
+#include <string.h>
+
 #include "game.h"
 
 #include "sim_amiga.h"
 #include "../amiga_opts.h"
 #include "../course.h"
 #include "../host.h"
+#include "../scenery.h"
 
 /* The limits the speed signs show: DOS 25 / 50 / 60, Amiga 30 / 55 / 65 (D:0D86). idx is the DOS
  * speed_limit_idx: 0, 2 or 4. */
@@ -23,8 +27,10 @@ static u16 posted_limit(u16 idx)
 static bool sign_seen;                      /* a speed-limit sign was passed on this stage */
 
 static bool next_art[2];                    /* the next oncoming / same-direction truck has the Amiga's picture */
-static u8 next_car[2];                      /* the look of the next oncoming / same-direction van or sedan */
+static u8 last_car[2][2];                   /* the look of the last oncoming / same-direction sedan, van */
 static u8 next_rx7;                         /* the next RX-7's look */
+static int seen[SCENERY_CARS + 24], turn;   /* on Test Drive II's courses: when each look and model last came */
+static int log_stage = -1;                  /* where the lorry with logs has come our way */
 
 void sim_amiga_stage_begin(void)
 {
@@ -34,8 +40,10 @@ void sim_amiga_stage_begin(void)
     next_art[0] = h >> 31;
     next_art[1] = h >> 30 & 1;
     next_rx7 = (u8)((h >> 8 & 0xFFFF) % 3);
-    next_car[0] = (u8)((h >> 4 & 0xFFFF) % 3);
-    next_car[1] = (u8)((h >> 12 & 0xFFFF) % 3);
+    for (int i = 0; i < 4; i++) last_car[i >> 1][i & 1] = (u8)(h >> (4 + 5 * i) & 3);
+    memset(seen, 0, sizeof seen);
+    log_stage = -1;
+    turn = 100;
 }
 void sim_amiga_sign(void) { sign_seen = true; }
 
@@ -80,19 +88,93 @@ u16 sim_amiga_traffic_speed(u16 dos_speed, u16 type, bool samedir)
     return v;
 }
 
-/* Amiga and EGA cars take turns in each direction (a stage has only a few), starting with either; the RX-7
- * has a turn of its own through its three looks, and the van and the sedans take turns with the Jeep as well. */
+/* On Test Drive II's courses: the car of this type that has not come for the longest time, first by its model, then by its
+ * colour, with some chance. The first lorry to overtake on a stage is the one with logs; in California, above all among its
+ * giant trees, it is so more often, in both directions, but it never
+ * comes where there are palms or cacti. With the Amiga's vehicles those drive there as well, but never the EGA ones.
+ * In the PC version all are in the colours of the EGA: Test Drive II's cars from its PC version, the lorry with logs is our
+ * own drawing, and the others are this game's. In Europe and Northern Germany a European lorry carries the logs; the cattle lorry is only in
+ * Europe. An Audi 100 takes the place of the limousine there, in the PC version as well (course_audi). The Saab
+ * is very rare in the Master Challenge and in California. */
+static u16 td2_car(bool samedir, int type)
+{
+    static const struct { int art, type, model; } OWN[] = { { CAR_AMIGA, 0, 0 }, { CAR_AMIGA, 1, 1 }, { CAR_YELLOW, 1, 1 },
+        { CAR_AMIGA, 2, 2 }, { CAR_JEEP, 2, 3 }, { CAR_JEEP, 3, 3 }, { CAR_AMIGA, 4, 4 }, { CAR_JEEP, 4, 3 },
+        { CAR_AMIGA, 3, 4 } };                             /* the last one: only without the pictures of Test Drive II */
+    int n = scenery_cars(), own_cars = !amiga.vehicles && !course_audi() ? 0 : (int)SDL_arraysize(OWN) - (n > 0);
+    int best = -1, art = CAR_EGA, look = 0, model = 0;
+    turn++;
+    int stage = course_selected() * 16 + DSS(DS_g_stage);
+    bool none = course_no_logs(DSS(DS_g_stage));
+    int more = course_giants(DSS(DS_g_stage)) ? 3 : course_selected() == COURSE_CALIFORNIA ? 2 : 0;       /* of 4 lorries */
+    bool logs = type == 0 && ((samedir && stage != log_stage) || SDL_rand(4) < more);
+    const bool europe = course_selected() == COURSE_EUROPE, euro_logs = course_euro_logs();
+    const bool saab = (course_selected() != COURSE_CALIFORNIA && course_selected() != COURSE_MASTER) || SDL_rand(12) == 0;
+    if (!saab && n > 0 && type == 4 && SDL_rand(3)) type = 3;                /* mostly a Beetle or a Mercedes instead */
+    if (!amiga.vehicles && type == 0 && !euro_logs) {         /* the lorry with logs or this game's */
+        if (none || (n == 0 && !course_own_logs()) || (!logs && SDL_rand(3))) return CAR_EGA;
+        if (samedir) log_stage = stage;
+        if (course_own_logs()) return CAR_LOGS;
+    }
+    if (euro_logs && type == 0 && !none && (logs || SDL_rand(3) == 0)) {
+        if (samedir) log_stage = stage;
+        return CAR_LOGS;
+    }
+    for (int i = 0; i < n + own_cars; i++) {
+        bool own = i >= n, limousine = own && OWN[i - n].model == 4;
+        if ((own ? OWN[i - n].type : scenery_car_type(i)) != type) continue;
+        if (own && !limousine && !amiga.vehicles) continue;
+        if (!own && (none || euro_logs) && scenery_car_model(i) == SCENERY_LOG_TRUCK) continue;
+        if (!own && !europe && scenery_car_model(i) == SCENERY_CATTLE_TRUCK) continue;
+        if (!own && !saab && scenery_car_model(i) == SCENERY_SAAB) continue;
+        int a = !own ? CAR_TD2 + i : limousine && course_audi() ? CAR_AUDI : OWN[i - n].art, m = SCENERY_CARS + (own ? 16 + OWN[i - n].model : scenery_car_model(i));
+        int l = own ? m : i;
+        int score = SDL_min(turn - seen[m], 12) * 3 + SDL_min(turn - seen[l], 40) + SDL_rand(14);
+        if (logs && !own && scenery_car_model(i) == SCENERY_LOG_TRUCK) { score = 1 << 20; if (samedir) log_stage = stage; }
+        if (score > best) { best = score; art = a; look = l; model = m; }
+    }
+    if (best < 0) return CAR_EGA;
+    seen[look] = seen[model] = turn;
+    return (u16)art;
+}
+
+/* One of Test Drive II's cars on the mountain road, its colours in turns; -1: no pictures. */
+static int mountain_car(int model)
+{
+    static u8 colour[SCENERY_CARS];
+    int first = 0, n = 0;
+    for (int i = scenery_cars() - 1; i >= 0; i--)
+        if (scenery_car_model(i) == model) { first = i; n++; }
+    if (n == 0) return -1;
+    colour[model] = (u8)((colour[model] + 1 + (n > 2 ? SDL_rand(n - 1) : 0)) % n);
+    return CAR_TD2 + first + colour[model];
+}
+
+/* The mountain road: Amiga and EGA cars take turns in each direction (a stage has only a few), starting with either; the
+ * RX-7 has a turn of its own through its three looks. The van and the sedans take turns with the Jeep as well, and in
+ * either version with the van and the Mercedes of Test Drive II, if its pictures are there. On the last two stages one of
+ * RARE_LOGS lorries is the American one with logs, in either version. */
+#define RARE_LOGS 16
 u16 sim_amiga_car_art(bool samedir, u16 type)
 {
+    if (course_translated()) return td2_car(samedir, type % 5);
+    if (type % 5 == 0 && course_rare_logs(DSS(DS_g_stage)) && SDL_rand(RARE_LOGS) == 0) {
+        int td2 = amiga.vehicles ? mountain_car(SCENERY_LOG_TRUCK) : -1;
+        return (u16)(td2 < 0 ? CAR_LOGS : td2);
+    }
+    if (type % 5 >= 2) {
+        u16 look[4] = { CAR_EGA };
+        int n = 1, td2 = mountain_car(type % 5 == 2 ? SCENERY_VAN : SCENERY_MERCEDES);
+        if (amiga.vehicles) { look[n++] = CAR_AMIGA; look[n++] = CAR_JEEP; }
+        if (td2 >= 0) look[n++] = (u16)td2;
+        u8 *l = &last_car[samedir][type % 5 == 2];             /* the van and the sedans each have their turns */
+        *l = (u8)((*l + 1 + (n > 2 ? SDL_rand(n - 1) : 0)) % n);            /* never the same twice running */
+        return look[*l];
+    }
     if (!amiga.vehicles) return CAR_EGA;
     if (type % 5 == 1) {
         next_rx7 = (u8)((next_rx7 + 1) % 3);
         return next_rx7;
-    }
-    if (type % 5 != 0) {
-        static const u8 LOOKS[3] = { CAR_EGA, CAR_AMIGA, CAR_JEEP };
-        next_car[samedir] = (u8)((next_car[samedir] + 1) % 3);
-        return LOOKS[next_car[samedir]];
     }
     next_art[samedir] = !next_art[samedir];
     return next_art[samedir] ? CAR_EGA : CAR_AMIGA;
@@ -100,12 +182,14 @@ u16 sim_amiga_car_art(bool samedir, u16 type)
 
 /* ---- police */
 
-/* The two police cars take turns from chase to chase, over the stages too (chases are few), starting with either. */
+/* The two police cars take turns from chase to chase, over the stages too (chases are few), starting with either; on
+ * Test Drive II's courses only the Amiga's comes. */
 static u16 cop_art;
 void sim_amiga_cop_begin(void)
 {
     static u8 turn;                                        /* 0: none yet */
     if (!amiga.vehicles) { cop_art = CAR_EGA; return; }
+    if (course_translated()) { cop_art = CAR_AMIGA; return; }
     if (turn == 0) turn = (u8)(1 + ((u32)(host_time_ns() / 100) * 2654435761u >> 31));
     else turn = (u8)(3 - turn);
     cop_art = turn == 1 ? CAR_AMIGA : CAR_EGA;
@@ -138,6 +222,7 @@ u16 sim_amiga_cop_speed(void) { return (u16)(108 + 4 * DSW(DS_g_stage)); }
 bool sim_amiga_near_end(void)
 {
     u16 p = DSW(DS_road_pos);
+    if (course_translated()) return p + 0x190 >= course_stop_to();
     for (int k = 0; k <= 0x190 + 0x28; k++)
         if (DSB((u16)(p + k)) == 0xFF) return true;
     return false;

@@ -303,34 +303,3 @@ _Noreturn void ahost_fatal(const char *fmt, ...)
     va_end(ap);
     host_fatal("Amiga: %s", msg);
 }
-
-/* Additional crash sound for Test Drive Enhanced */
-static SDL_AudioStream *crash_audio = NULL;
-static Uint8 *crash_buffer = NULL;
-static Uint32 crash_length = 0;
-
-void ahost_play_crash_sound(void)
-{
-    if (!crash_audio) {
-        SDL_AudioSpec spec;
-
-        if (!SDL_LoadWAV("assets/crash.wav", &spec,
-                         &crash_buffer, &crash_length)) {
-            fprintf(stderr, "Cannot load crash.wav: %s\n", SDL_GetError());
-            return;
-        }
-
-        crash_audio = SDL_OpenAudioDeviceStream(
-            SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, NULL, NULL);
-
-        if (!crash_audio) {
-            fprintf(stderr, "Cannot open crash audio: %s\n", SDL_GetError());
-            return;
-        }
-
-        SDL_ResumeAudioStreamDevice(crash_audio);
-    }
-
-    SDL_ClearAudioStream(crash_audio);
-    SDL_PutAudioStreamData(crash_audio, crash_buffer, crash_length);
-}

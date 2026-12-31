@@ -16,6 +16,7 @@
 #include <string.h>
 
 #include "../../course.h"
+#include "../../defaults.h"
 #include "../adisk.h"
 #include "../agfx.h"
 #include "../ahost.h"
@@ -156,35 +157,26 @@ static u16 crc16(APTR buf, s32 len, u16 crc, u16 poly)
     return crc;
 }
 
-/* PORT: the table the game starts with, until the first new high score is saved (and again after --reset-scores), in
- * place of the one on the disk: what is there differs from copy to copy. */
-static const struct { const char *name; s32 score; const char *car; } FIRST_TABLE[HS_ENTRIES] = {
-    { "StrikerAUT",    24310, "cars/P911t" },
-    { "Reini",         22875, "cars/Vette" },
-    { "Turbo Toni",    20140, "cars/Countach" },
-    { "Franky_Lauda",  18159, "cars/Lotus" },
-    { "Amiga Andi",    16420, "cars/Lotus" },
-    { "Pixel Peter",   14980, "cars/Rossa" },
-    { "Joystick Joe",  11250, "cars/Vette" },
-    { "Sunday Driver",  7630, "cars/Lotus" },
-};
+/* PORT: the table the game starts with (first_scores), until the first new high score is saved (and again after
+ * --reset-scores), in place of the one on the disk: what is there differs from copy to copy. */
 
 /* 0x13028: parse HighScores (8 x name/score/car path, then the CRC as "%04x"), check the CRC over exactly the
  * bytes read. A missing or bad file clears all 8 entries and returns 1, so high_scores rewrites it. */
 s16 scores_load(APTR names, APTR scores, APTR cars)
 {
     s16 reset = 0;                                       /* d4 */
-    if (!adisk_saved(SCORE_FILE) && course_selected() == COURSE_MOUNTAIN) {
+    if (!adisk_saved(SCORE_FILE)) {
+        const FirstScore *first = first_scores(course_selected());
         for (u32 i = 0; i < HS_ENTRIES; i++) {
-            amem_put_cstr(names + HS_RECORD * i, FIRST_TABLE[i].name);
-            wr32(scores + 4u * i, (u32)FIRST_TABLE[i].score);
-            amem_put_cstr(cars + HS_RECORD * i, FIRST_TABLE[i].car);
+            amem_put_cstr(names + HS_RECORD * i, first[i].name);
+            wr32(scores + 4u * i, (u32)first[i].score);
+            amem_put_cstr(cars + HS_RECORD * i, first[i].amiga);
         }
         return 0;
     }
     APTR tmp = exec_AllocMem(0x14, MEMF_PUBLIC | MEMF_CLEAR);   /* the original's stack local tmp[20] */
     if (!tmp) ahost_fatal("out of memory (high scores)");
-    if (adisk_saved(SCORE_FILE) && load_file(SCORE_FILE)) {                       /* the buffer is also in D:24BC */
+    if (load_file(SCORE_FILE)) {                       /* the buffer is also in D:24BC */
         APTR buf = D32(D_g_loadedBuf), p = buf;
         for (s16 i = 0; i < HS_ENTRIES; i++) {
             p = read_line(names + HS_RECORD * (u32)(u16)i, p);
@@ -430,6 +422,8 @@ static s16 wait_or_timeout(u32 vbl)
     }
 }
 
+u32 scores_vbl = 0x384;                                 /* ENH: shorter while the tables take turns */
+
 /* 0x13BD8: "Test Drive Top Scores". The top 4 rows carry their car's logo and switch the whole 32-colour
  * palette at their own line through view A's user copper list; rows 4..7 are plain text in the last palette.
  * Rows with score 0 are skipped entirely (they add no copper entries either). */
@@ -443,8 +437,17 @@ s16 scores_show(APTR names, APTR scores, APTR cars)
     view_clear(VIEW_B);
     hs_logo_palette(-1, 0, 0);                           /* the default palette into view A */
     show_view(VIEW_B);                                   /* blank while A is drawn */
+    const char *course = course_score_name();            /* ENH: a table for every course */
+    snprintf(buf, sizeof buf, "%s Top Scores", course ? course : "Test Drive");
+    for (char *c = buf + 1; course && *c; c++)           /* the names are in capitals */
+        if (c[-1] != ' ' && *c >= 'A' && *c <= 'Z') *c = (char)(*c + 32);
     text_move(0x5F, 9);
-    text_print("Test Drive Top Scores");
+    text_print(buf);
+    if (rd32(scores) == 0) {
+        static const char NONE[] = "No scores yet: be the first.";
+        text_move((s16)(0xA0 - (s16)strlen(NONE) * 4), 0x5A);
+        text_print(NONE);
+    }
     for (s16 i = 0; i < 4; i++) {
         if (rd32(scores + 4u * (u32)(u16)i) == 0) continue;
         hs_draw_logo(i, cars + HS_RECORD * (u32)(u16)i);
@@ -473,7 +476,7 @@ s16 scores_show(APTR names, APTR scores, APTR cars)
     }
     show_view(VIEW_A);
 
-    r = wait_or_timeout(0x384);                          /* 900 VBL = 15 s */
+    r = wait_or_timeout(scores_vbl);                     /* 900 VBL = 15 s */
     wait_fire_release();
     gfx_WaitTOF();
     view_clear(VIEW_A);

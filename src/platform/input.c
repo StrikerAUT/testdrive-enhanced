@@ -6,6 +6,8 @@
  * from the joystick reader). The internal helpers below thread that DX value explicitly. */
 #include "input.h"
 
+#include "../enhanced/enhanced.h"
+#include "../enhanced/lives.h"
 #include "../host.h"
 #include "../symbols.h"
 #include "gfx.h"
@@ -292,7 +294,10 @@ static u16 drive_key(u16 dx)
     case 0x10:                                              /* Ctrl-P */
     pause:
         DSB(DS_modal_pause) = 1;
+        enh_cars_stand();                                   /* ENH */
+        pause_box(true);                                    /* ENH: says so on the screen */
         getkey_wait_dx(&dx);                                /* clobbers DX like the original */
+        pause_box(false);
         DSB(DS_modal_pause) = 0;
         break;
     case 0x11:                                              /* Ctrl-Q: sound off */

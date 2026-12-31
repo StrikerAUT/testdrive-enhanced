@@ -208,6 +208,13 @@ LauncherFrame::LauncherFrame()
     folder_->ChangeValue(dir.empty() ? DefaultGameDir() : dir);
     disk_->ChangeValue(disk.empty() ? DefaultAmigaDisk() : disk);
     program_->ChangeValue(program.empty() ? DefaultProgram() : program);
+    const wxString td2 = settings::GetString(SECTION, "Td2Folder", "");
+    td2_->ChangeValue(td2.empty() ? DefaultTd2Dir() : td2);
+    const wxString td2Disks = settings::GetString(SECTION, "Td2Disks", "");
+    td2Disks_->ChangeValue(td2Disks.empty() ? DefaultTd2Disks() : td2Disks);
+    const wxString td2Whdload = settings::GetString(SECTION, "Td2Whdload", "");
+    td2Whdload_->ChangeValue(td2Whdload.empty() ? DefaultTd2Whdload() : td2Whdload);
+    crashSound_->ChangeValue(settings::GetString(SECTION, "CrashSound", ""));
     (settings::GetString(SECTION, "Version", "pc") == "amiga" ? amigaVersion_ : pc_)->SetValue(true);
     scale_->SetSelection(
         wxMax(MIN_SCALE, wxMin(MAX_SCALE, settings::GetInt(SECTION, "Scale", DEFAULT_SCALE))) - MIN_SCALE);
@@ -247,26 +254,60 @@ wxWindow* LauncherFrame::CreateMainPage(wxWindow* parent) {
     filesGrid->AddGrowableCol(1);
     wxButton* browseFolder = nullptr;
     wxButton* browseProgram = nullptr;
-    folder_ = PathRow(fb, filesGrid, "&Folder:", "The folder with the DOS game's files (TDEGA.EXE and the rest).",
+    wxButton* browseTd2 = nullptr;
+    wxButton* browseTd2Disks = nullptr;
+    wxButton* browseTd2Whdload = nullptr;
+    wxButton* browseCrash = nullptr;
+    folder_ = PathRow(fb, filesGrid, "TD&1 PC files:", "The folder with the DOS game's files (TDEGA.EXE and the rest).",
                       nullptr, &browseFolder);
-    disk_ = PathRow(fb, filesGrid, "Amiga &disk:",
+    disk_ = PathRow(fb, filesGrid, "TD1 Amiga &ADF disk:",
                     "The Amiga disk image (.adf), a folder holding it, or a folder with the files of the disk.",
                     &diskLabel_, &diskBrowse_);
+    td2_ = PathRow(fb, filesGrid, "TD&2 PC files:",
+                   "For the courses of Test Drive II: the folder with the files of its PC version (TDS20.DAT and the rest). "
+                   "Their roads are in these files.",
+                   nullptr, &browseTd2);
+    td2Disks_ = PathRow(fb, filesGrid, "TD2 Amiga ADF d&isks:",
+                        "The folder with the disk images (.adf, not zipped) of Test Drive II for the Amiga: The Duel, California "
+                        "Challenge and European Challenge. The trees, buildings, horizons, cars and petrol stations of "
+                        "these courses are on them.",
+                        nullptr, &browseTd2Disks);
+    td2Whdload_ = PathRow(fb, filesGrid, "TD2 Amiga &WHDLoad\nfolder (optional):",
+                          "The unpacked WHDLoad version of Test Drive II, or a folder with its files. It has all that the disks "
+                          "have and also the scenery of North Germany, which is on none of them.",
+                          nullptr, &browseTd2Whdload);
+    crashSound_ = PathRow(fb, filesGrid, "&Crash sound\n(optional):",
+                          "A sound of your own for the crash, .wav or .mp3. Empty: the game's own sound on the mountain "
+                          "road, and on the courses of Test Drive II the original one of its Amiga version.",
+                          nullptr, &browseCrash);
+    crashSound_->SetHint("Empty: the game's own sounds");
     program_ = PathRow(fb, filesGrid, "Pro&gram:", "testdrive-enhanced, the game.", nullptr, &browseProgram);
     auto* statusRow = new wxBoxSizer(wxHORIZONTAL);
     statusIcon_ = new wxStaticBitmap(fb, wxID_ANY, wxArtProvider::GetBitmapBundle(wxART_WARNING, wxART_MENU));
     statusNote_ = new wxStaticText(fb, wxID_ANY, wxEmptyString);
     statusRow->Add(statusIcon_, 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, small);
     statusRow->Add(statusNote_, 1, wxALIGN_CENTER_VERTICAL);
+    td2Note_ = new wxStaticText(fb, wxID_ANY, wxEmptyString);
     filesBox->Add(filesGrid, 0, wxEXPAND | wxLEFT | wxRIGHT | wxTOP, gap);
-    filesBox->Add(statusRow, 0, wxEXPAND | wxALL, gap);
-    for (wxTextCtrl* text : {folder_, disk_, program_})
+    filesBox->Add(statusRow, 0, wxEXPAND | wxLEFT | wxRIGHT | wxTOP, gap);
+    filesBox->Add(td2Note_, 0, wxEXPAND | wxALL, gap);
+    for (wxTextCtrl* text : {folder_, disk_, td2_, td2Disks_, td2Whdload_, crashSound_, program_})
         text->Bind(wxEVT_TEXT, [this](wxCommandEvent&) {
             if (!loading_) UpdateState();
         });
     browseFolder->Bind(wxEVT_BUTTON,
                        [this](wxCommandEvent&) { Browse(folder_, true, "Choose the folder with the DOS game's files"); });
     diskBrowse_->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) { Browse(disk_, false, "Choose the Amiga disk image"); });
+    browseTd2->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) {
+        Browse(td2_, true, "Choose the folder with the files of Test Drive II (PC)");
+    });
+    browseTd2Disks->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) {
+        Browse(td2Disks_, true, "Choose the folder with the Amiga disk images of Test Drive II");
+    });
+    browseTd2Whdload->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) {
+        Browse(td2Whdload_, true, "Choose the WHDLoad folder of Test Drive II");
+    });
+    browseCrash->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) { Browse(crashSound_, false, "Choose the sound of the crash"); });
     browseProgram->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) { Browse(program_, false, "Choose testdrive-enhanced"); });
 
     // Buttons
@@ -324,14 +365,29 @@ wxWindow* LauncherFrame::CreateOptionsPage(wxWindow* parent) {
     siren_->SetToolTip("The police car sounds its siren while it chases you, louder the closer it is. The original has "
                        "none, on the PC or the Amiga.");
 
-    auto* reset = new wxButton(page, wxID_ANY, wxString::FromUTF8("Reset &high scores…"));
-    reset->SetToolTip("Put the high scores of the version chosen (PC or Amiga) back as they were before the first game.");
-    reset->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) { AskResetScores(); });
+    // A button for the high scores of every course, and one for all
+    static const struct { const char *key, *name; } COURSES[] = {
+        {"mountain", "Mountain Road"}, {"master", "Master Scenery"}, {"california", "California"},
+        {"europe", "Europe"}, {"germany", "North Germany"}, {"", "all courses"},
+    };
+    auto* scoresBox = new wxStaticBoxSizer(wxVERTICAL, page, "High scores");
+    auto* scoresGrid = new wxFlexGridSizer(3, FromDIP(SMALL), FromDIP(SMALL));
+    for (int i = 0; i < 3; ++i) scoresGrid->AddGrowableCol(i, 1);
+    for (const auto& course : COURSES) {
+        const wxString key = course.key, name = course.name;
+        auto* reset = new wxButton(scoresBox->GetStaticBox(), wxID_ANY, wxString::FromUTF8("Reset ") + name + wxString::FromUTF8("…"));
+        reset->SetToolTip(key.empty()
+            ? wxString("Put the high scores of every course back as they were before the first game, in the version chosen (PC or Amiga).")
+            : wxString::Format("Put the high scores of %s back as they were before the first game, in the version chosen (PC or Amiga).", name));
+        reset->Bind(wxEVT_BUTTON, [this, key, name](wxCommandEvent&) { AskResetScores(key, name); });
+        scoresGrid->Add(reset, 0, wxEXPAND);
+    }
+    scoresBox->Add(scoresGrid, 0, wxEXPAND | wxALL, FromDIP(SMALL));
 
     auto* all = new wxBoxSizer(wxVERTICAL);  // one section, so no heading
     all->Add(biosKeys_, 0, wxLEFT | wxRIGHT | wxTOP, margin);
     all->Add(siren_, 0, wxLEFT | wxRIGHT | wxTOP, margin);
-    all->Add(reset, 0, wxLEFT | wxRIGHT | wxTOP, margin);
+    all->Add(scoresBox, 0, wxEXPAND | wxLEFT | wxRIGHT | wxTOP, margin);
     all->Add(CreatePageButtons(page, nullptr, "settings"), 0, wxEXPAND | wxALL, margin);
     page->SetSizer(all);
     return page;
@@ -599,8 +655,7 @@ void LauncherFrame::ShowVersion() {
     if (book_->GetSelection() == PAGE_MAIN) GetMenuBar()->Enable(ID_AMIGA_FEATURES, amiga);
     pcBox_->Enable(!amiga);
     amigaLookBox_->Enable(amiga);
-    UpdateState();
-    if (!loading_ && book_->GetSelection() == PAGE_MAIN) FitPage();
+    UpdateState();  // also fits the window to the main page
 }
 
 void LauncherFrame::UpdateAllBox() {
@@ -624,9 +679,9 @@ void LauncherFrame::UpdateState() {
     for (wxCheckBox* f : features_) anyFeature |= f->GetValue();
     wxString note;
     if (!missing.empty())
-        note = wxString::Format("The game folder needs the DOS game's files: %s is missing.", missing);
+        note = wxString::Format("TD1 PC files: %s is missing.", missing);
     else if (needsDisk && disk.empty())
-        note = "The Amiga disk isn't there: choose the .adf, or a folder with it or with the disk's files.";
+        note = "TD1 Amiga ADF disk: it isn't there. Choose the .adf, or a folder with it or with the disk's files.";
     else if (!haveProgram)
         note = wxString::Format("%s isn't there.", wxFileName(program).GetFullName());
     else if (amiga && !anyFeature)
@@ -635,11 +690,36 @@ void LauncherFrame::UpdateState() {
         note = wxString::Format("Found TDEGA.EXE and %s.", disk);
     else
         note = "Found TDEGA.EXE.";
+    // The player's own sound is optional too: without it the game plays the original.
+    const wxString crash = crashSound_->GetValue();
+    if (!crash.empty() && !wxFileName::FileExists(crash))
+        note += " Crash sound: it isn't there, so the game's own is played.";
+    else if (!crash.empty() && !wxFileName(crash).GetExt().IsSameAs("wav", false) &&
+             !wxFileName(crash).GetExt().IsSameAs("mp3", false))
+        note += " Crash sound: only .wav and .mp3 can be played.";
     const bool ok = missing.empty() && haveProgram && (!needsDisk || !disk.empty());
     statusIcon_->Show(!ok);
     SetStatus(statusNote_, statusIcon_, note);
+    // Test Drive II is optional: a note, never a warning.
+    const Td2Files td2 = FindTd2(td2_->GetValue(), td2Disks_->GetValue(), td2Whdload_->GetValue());
+    wxString courses;
+    if (td2.count == 0) {
+        courses = "TD2 PC files: not there, so only the mountain road can be driven. The roads are in these files, the "
+                  "Amiga's only bring the scenery.";
+    } else {
+        courses = td2.count == td2.all ? wxString::Format("Test Drive II: all %d courses", td2.count)
+                                       : "Test Drive II: " + td2.courses;
+        courses += td2.sceneries == td2.count ? wxString(", with the Amiga's scenery.")
+                   : td2.sceneries            ? ". With the Amiga's scenery: " + td2.scenery + "."
+                                              : wxString(", without the Amiga's scenery.");
+        if (td2.sceneries && td2.germany) courses += " North Germany's is only in the WHDLoad version.";
+        if (td2.sceneries && !td2.stations) courses += " Its petrol stations and graffiti are on the disk The Duel.";
+        if (td2.sceneries < td2.count && td2.zipped) courses += " The ADF disks are still in .zip files: unpack them.";
+    }
+    SetStatus(td2Note_, statusIcon_, courses);
     play_->Enable(ok);
     play_->GetParent()->Layout();
+    if (!loading_ && book_->GetSelection() == PAGE_MAIN) FitPage();  // the notes may take more lines
 }
 
 void LauncherFrame::Browse(wxTextCtrl* text, bool folder, const wxString& title) {
@@ -651,32 +731,34 @@ void LauncherFrame::Browse(wxTextCtrl* text, bool folder, const wxString& title)
     wxFileName current(text->GetValue());
     const bool disk = text == disk_;
 #ifdef __WXMSW__
-    const char* const filter = disk ? "Amiga disk images (*.adf)|*.adf;*.ADF|All files (*.*)|*.*"
+    const char* const filter = text == crashSound_ ? "Sounds (*.wav, *.mp3)|*.wav;*.mp3"
+                               : disk ? "Amiga disk images (*.adf)|*.adf;*.ADF|All files (*.*)|*.*"
                                     : "Programs (*.exe)|*.exe|All files (*.*)|*.*";
 #else
-    const char* const filter = disk ? "Amiga disk images (*.adf)|*.adf;*.ADF|All files|*" : "All files|*";
+    const char* const filter = text == crashSound_ ? "Sounds (*.wav)|*.wav;*.WAV"
+                               : disk ? "Amiga disk images (*.adf)|*.adf;*.ADF|All files|*" : "All files|*";
 #endif
     const wxString start = wxFileName::DirExists(current.GetFullPath()) ? current.GetFullPath() : current.GetPath();
     wxFileDialog dialog(this, title, start, current.GetFullName(), filter, wxFD_OPEN | wxFD_FILE_MUST_EXIST);
     if (dialog.ShowModal() == wxID_OK) text->SetValue(dialog.GetPath());  // raises wxEVT_TEXT
 }
 
-void LauncherFrame::AskResetScores() {
+void LauncherFrame::AskResetScores(const wxString& course, const wxString& name) {
     const GameOptions options = Options();
     // The Amiga menu brings the Amiga's own table; without it the DOS game's is played for.
     const bool amiga = ("," + options.amiga + ",").Contains(",menu,");
-    const wxString which = amiga ? "Amiga" : "PC";
+    const wxString which = wxString::Format("%s in the %s version", course.empty() ? wxString("every course") : name, amiga ? "Amiga" : "PC");
     const wxString question = wxString::Format(
-        "Reset the high scores of the %s version?\n\nThe ones the game starts with come back, and every name entered "
+        "Reset the high scores of %s?\n\nThe ones the game starts with come back, and every name entered "
         "so far is removed. This can't be undone.", which);
     if (wxMessageBox(question, APP_TITLE, wxYES_NO | wxNO_DEFAULT | wxICON_WARNING, this) != wxYES) return;
     bool changed = false;
     wxString error;
-    if (!ResetScores(options, changed, error))
+    if (!ResetScores(options, course, changed, error))
         wxMessageBox(error, APP_TITLE, wxOK | wxICON_ERROR, this);
     else
-        wxMessageBox(changed ? wxString::Format("The high scores of the %s version are reset.", which)
-                             : wxString::Format("The high scores of the %s version are the ones the game starts with already.", which),
+        wxMessageBox(changed ? wxString::Format("The high scores of %s are reset.", which)
+                             : wxString::Format("The high scores of %s are the ones the game starts with already.", which),
                      APP_TITLE, wxOK | wxICON_INFORMATION, this);
 }
 
@@ -699,6 +781,13 @@ GameOptions LauncherFrame::Options() const {
     options.spriteMax = look_.spriteMax;
     options.frameRate = look_.frameRate;
     options.keys = keys::Argument(bindings_);
+    // By default the game finds these folders itself.
+    if (!td2_->GetValue().empty() && !wxFileName(td2_->GetValue()).SameAs(wxFileName(DefaultTd2Dir())))
+        options.td2Dir = wxFileName(td2_->GetValue()).GetFullPath();
+    if (!td2Disks_->GetValue().empty() && !wxFileName(td2Disks_->GetValue()).SameAs(wxFileName(DefaultTd2Disks())))
+        options.td2Disks = wxFileName(td2Disks_->GetValue()).GetFullPath();
+    if (!td2Whdload_->GetValue().empty()) options.td2Whdload = wxFileName(td2Whdload_->GetValue()).GetFullPath();
+    if (!crashSound_->GetValue().empty()) options.crashSound = wxFileName(crashSound_->GetValue()).GetFullPath();
     if (AmigaChosen()) {
         for (int i = 0; i < AMIGA_FEATURE_COUNT; ++i) {
             if (!features_[i]->GetValue()) continue;
@@ -715,6 +804,10 @@ GameOptions LauncherFrame::Options() const {
 void LauncherFrame::Save() {
     SavePath("GameFolder", folder_->GetValue(), DefaultGameDir());
     SavePath("AmigaDisk", disk_->GetValue(), DefaultAmigaDisk());
+    SavePath("Td2Folder", td2_->GetValue(), DefaultTd2Dir());
+    SavePath("Td2Disks", td2Disks_->GetValue(), DefaultTd2Disks());
+    SavePath("Td2Whdload", td2Whdload_->GetValue(), DefaultTd2Whdload());
+    settings::SetString(SECTION, "CrashSound", crashSound_->GetValue());
     SavePath("Program", program_->GetValue(), DefaultProgram());
     settings::SetString(SECTION, "Version", AmigaChosen() ? "amiga" : "pc");
     settings::SetInt(SECTION, "Scale", scale_->GetSelection() + MIN_SCALE);

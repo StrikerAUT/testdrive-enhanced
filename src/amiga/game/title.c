@@ -13,6 +13,7 @@
 #include "../platform/audio.h"
 #include "../platform/blit.h"
 #include "../platform/platform.h"
+#include "../../enhanced/enh_title.h"
 #include "../../xj220.h"
 
 #include <stdio.h>
@@ -250,6 +251,38 @@ void intro_testdrive_logo(APTR titleCar)
     }
 }
 
+/* ENH: ENHANCED comes up from below and pushes the logo up (../../enhanced/enh_title.h). B is shown at entry and at
+ * the end. Returns 1 when interrupted. */
+static int intro_enhanced(void)
+{
+    static u8 pic[TITLE_W * TITLE_H];
+    APTR pl = view_planes(VIEW_B);
+    for (u32 i = 0; i < TITLE_W * TITLE_H; i++) {
+        pic[i] = 0;
+        for (u32 p = 0; p < 5; p++) pic[i] |= (u8)((rd8(rd32(pl + 4 * p) + i / 8) >> (7 - (i & 7)) & 1) << p);
+    }
+    enh_title_begin(pic, &title_logo_amiga);
+    SETD16(D_g_vpA_DyOffset, 0);                        /* the falling logo left A 160 lines down */
+    remake(VIEW_A, VP_A);
+    if (wait_until(ticks() + 0x18)) return 1;           /* first the logo and the keys alone */
+    u32 t0 = ticks();
+    for (bool more = true; more || D32(D_g_frontView) != VIEW_B;) {   /* the last picture is drawn into both views */
+        more = enh_title_frame(pic, (ticks() - t0) * 1000 / 60);
+        pl = view_planes(D32(D_g_backView));
+        for (u32 p = 0; p < 5; p++) {
+            APTR d = rd32(pl + 4 * p);
+            for (u32 i = 0; i < TITLE_W * TITLE_H; i += 8) {
+                u8 b = 0;
+                for (u32 k = 0; k < 8; k++) b = (u8)(b << 1 | (pic[i + k] >> p & 1));
+                wr8(d + i / 8, b);
+            }
+        }
+        show_view(D32(D_g_backView));
+        if (wait_until(ticks() + 1)) return 1;
+    }
+    return 0;
+}
+
 /* 0x1AED0: Title2 + bull + Accolade, Title4 + the car driving off, Title3 logo + KEYS.
  * Returns -1 when it ran to the end, 1 when interrupted by fire or Ctrl-C. */
 s16 run_intro(void)
@@ -308,6 +341,7 @@ s16 run_intro(void)
     free_mem(D32(D_g_loadedBuf));
     poll_input();
     intro_testdrive_logo(car);
+    if (intro_enhanced()) goto out;
     if (wait_until(ticks() + 0x12C)) goto out;          /* 300 VBL = 5 s */
     view_dissolve(0, VIEW_B);                           /* to black */
     poll_input();

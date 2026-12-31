@@ -4,10 +4,13 @@
  *   - pics/endgame.shp: `guy0` and `gal0`, and over them pairs of pictures, one every few vertical blanks. The driver
  *     turns to us and she winks; or, if the police were left behind or were still after the car at the end, she puts
  *     the handcuffs on him and the sentence is read.
- * The rows from 103 on have the palette cars/<car>.gas.p. */
+ * The rows from 103 on have the palette cars/<car>.gas.p.
+ * Between two stages it shows the station without the two, and like the original the figures of the stage and of the
+ * course so far; they follow the end as well. */
 #include "td2_ending.h"
 
 #include <SDL3/SDL.h>
+#include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -342,13 +345,18 @@ static void text(const char *s, int x, int y, u32 c)
                 if (font8_row((u8)*s, r) << b & 0x80 && x + b < W && y + r < H) shown[(y + r) * W + x + b] = c;
 }
 
-static void sentence(void)
+#define LINES 11
+static void box(const char *what)                      /* white on black, up to LINES lines */
 {
-    char line[6][40] = { { 0 } };
+    char line[LINES][40] = { { 0 } };
     int n = 0, k = 0, wide = 0;
-    for (const char *s = SENTENCE; *s; s++) {
-        if (*s == '\n') { n++; k = 0; continue; }
-        line[n][k++] = *s;
+    for (const char *s = what; *s; s++) {
+        if (*s == '\n') {
+            if (++n == LINES) { n--; break; }
+            k = 0;
+            continue;
+        }
+        if (k < 38) line[n][k++] = *s;
         if (k > wide) wide = k;
     }
     int w = wide * 8 + 13, h = (n + 1) * 10 + 11, x0 = (W - w) / 2, y0 = 2;
@@ -384,29 +392,101 @@ static void show(void)
     host_present_now();
 }
 
-void td2_ending(void)
+static void lines_add(char *to, size_t size, const char *format, ...)
 {
-    if (!td2_ending_ready()) return;
-    static const char KEY[] = "Press SPACE or ENTER";
-    const char *aid = getenv("TD_ENH_ARREST");             /* developer aid: 1 the arrest, 0 not */
-    bool arrest = aid ? atoi(aid) != 0 : sim_police_evaded();
-    char name[5];
+    size_t n = strlen(to);
+    va_list ap;
+    va_start(ap, format);
+    SDL_vsnprintf(to + n, size - n, format, ap);
+    va_end(ap);
+}
 
+static const char KEY[] = "Press SPACE or ENTER";
+
+static void wait_key(void)
+{
+    text(KEY, (W - 8 * (int)strlen(KEY)) / 2, 188, 0xFFE040);
+    show();
+    while (pressed()) host_pump();
+    while (!pressed()) host_pump();
+}
+
+/* The figures, in the words of the original */
+static void figures(s32 score, int seconds, bool last)
+{
+    char s[400] = "";
+    int secs = DSS(DS_g_stageTime), avg = DSS(DS_g_avgSpeed);
+    int tenths = (course_stage_length() * 10 + 210) / 420;     /* 420 units are a mile */
+    if (DSW(DS_g_tooSlow)) {                                  /* the PC's petrol station ends the game: its own words */
+        int k = crt_rand() % 3;
+        lines_add(s, sizeof s, "%s\n%s\n", DSTR(DSW(0x792 + k * 2)), DSTR(DSW(0x7B0 + k * 2)));
+    }
+    lines_add(s, sizeof s, "Section %d of %d: %d.%d miles\n", DSS(DS_g_stage) + 1, course_stage_count(), tenths / 10, tenths % 10);
+    lines_add(s, sizeof s, "Your time:      %d:%02d\n", secs / 60, secs % 60);
+    lines_add(s, sizeof s, "Your avg speed: %d mph\n", avg);
+    lines_add(s, sizeof s, "Your score:     %ld points\n", (long)score);
+    if (sim_gas != GAS_FINE) lines_add(s, sizeof s, "You ran out of gas once.\n");
+    lines_add(s, sizeof s, "\n%s\n", last ? course_title(course_selected()) : "Overall Performance:");
+    lines_add(s, sizeof s, "Your time:      %d:%02d\n", seconds / 60, seconds % 60);
+    lines_add(s, sizeof s, "Your score:     %ld points", (long)(s32)DSL(DS_g_totalScore));
+    if (!last && !DSW(DS_g_tooSlow)) lines_add(s, sizeof s, "\nYou have %d lives left.", DSS(DS_g_lives));
+    box(s);
+}
+
+static void make_scene(void)
+{
     for (int i = 0; i < W * H; i++) scene[i] = (i / W < SPLIT ? td2.top : td2.low)[td2.station[i] & 31];
     int stage = DSS(DS_g_stage);
     if (stage >= 0 && stage < 7) put(scene, td2.signs, td2.signs_n, SIGN[stage]);
     draw_car();
-    put(scene, td2.people, td2.people_n, "guy0");
-    put(scene, td2.people, td2.people_n, "gal0");
+}
 
+static void open_scene(void)
+{
     memcpy(shown, scene, sizeof shown);
     host_save_frame_source();
     host_set_frame_source(compose, W, H);
     host_set_frame_sharp(true);
     show();
     flow_song_play(DS_g_songGas);
-
     while (input_poll_drive() & 0x10) host_pump();         /* the fire key may still be down from the drive */
+}
+
+static void close_scene(void)
+{
+    flow_song_stop();
+    gfx_select_target(gfx_screen_desc());
+    gfx_clear_screen(0);
+    host_restore_frame_source();
+    host_present_now();
+}
+
+bool td2_station(s32 score, int seconds)
+{
+    if (!td2_ending_ready()) return false;
+    /* As before with either menu: only the PC's station sends a slow driver home. Both games give two lives. */
+    if (!amiga.menu && DSS(DS_g_avgSpeed) < 50) DSW(DS_g_tooSlow) = 1;
+    else DSS(DS_g_lives) = (s16)(DSS(DS_g_lives) + 2);
+    make_scene();
+    open_scene();
+    wait_ns(1500000000ull);                                /* the station first; a key: straight to the figures */
+    figures(score, seconds, false);
+    wait_key();
+    close_scene();
+    return true;
+}
+
+void td2_ending(s32 score, int seconds)
+{
+    if (!td2_ending_ready()) return;
+    const char *aid = getenv("TD_ENH_ARREST");             /* developer aid: 1 the arrest, 0 not */
+    bool arrest = aid ? atoi(aid) != 0 : sim_police_evaded();
+    char name[5];
+
+    make_scene();
+    put(scene, td2.people, td2.people_n, "guy0");
+    put(scene, td2.people, td2.people_n, "gal0");
+    open_scene();
     int n = (int)strlen(arrest ? ARREST[0] : WINK[0]);
     bool skip = wait_ns(1300000000ull);
     for (int i = 0; i < n; i++) {
@@ -420,15 +500,14 @@ void td2_ending(void)
         show();
         skip = skip || wait_ns(FRAME_NS);
     }
-    if (arrest) sentence();
-    text(KEY, (W - 8 * (int)strlen(KEY)) / 2, 188, 0xFFE040);
-    show();
-    while (pressed()) host_pump();
-    while (!pressed()) host_pump();
+    if (arrest) box(SENTENCE);
+    wait_key();
+    if (score >= 0) {
+        make_scene();                                      /* without the two, whose heads the figures would hide */
+        memcpy(shown, scene, sizeof shown);
+        figures(score, seconds, true);
+        wait_key();
+    }
 
-    flow_song_stop();
-    gfx_select_target(gfx_screen_desc());
-    gfx_clear_screen(0);
-    host_restore_frame_source();
-    host_present_now();
+    close_scene();
 }

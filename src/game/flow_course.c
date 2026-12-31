@@ -4,6 +4,8 @@
 #include <string.h>
 
 #include "flow.h"
+#include "../amiga/abridge.h"
+#include "../amiga_opts.h"
 #include "../course.h"
 #include "../host.h"
 #include "../platform/gfx.h"
@@ -74,21 +76,42 @@ static void draw_entry(int c, bool on)
     gfx_draw_text(course_name(c), LIST_X, y);
 }
 
+/* Test Drive II's level: how much traffic there is. The mountain road has none. */
+static void draw_level(int c)
+{
+    char s[24];
+    bool on = c != COURSE_MOUNTAIN && course_available(c);
+    gfx_fill_rect(LIST_X - 8, 129, 128, 14, BLACK);
+    gfx_fill_rect(0, 181, 320, 8, BLACK);
+    if (!on) return;
+    snprintf(s, sizeof s, "LEVEL %d of %d", course_level, COURSE_LEVELS);
+    gfx_set_text_colours(GREEN, BLACK);
+    gfx_draw_text(s, LIST_X, 132);
+    gfx_set_text_colours(DARK, BLACK);
+    draw_text_centered("Left, Right: the level (traffic)", 181);
+}
+
 static void draw_details(int c)
 {
-    char s[48] = "";
+    char s[64] = "", best[64] = "", name[24];
+    const char *by = course_author(c);
+    s32 score;
     draw_map(c);
-    gfx_fill_rect(0, 150, 320, 26, BLACK);
+    gfx_fill_rect(0, 149, 320, 34, BLACK);
     gfx_set_text_colours(YELLOW, BLACK);
-    draw_text_centered(course_title(c), 152);
+    draw_text_centered(course_title(c), 147);
+    if (by) snprintf(s, sizeof s, "by %s", by);
     if (course_available(c)) {
         int now = course_selected();
         course_select(c);
-        snprintf(s, sizeof s, "%d stages, %d miles", course_stage_count(), (course_length(c) + 210) / 420);
+        snprintf(s, sizeof s, "%s%s%s%d stages, %d miles", by ? "by " : "", by ? by : "", by ? " - " : "", course_stage_count(), (course_length(c) + 210) / 420);
+        if (amiga.menu ? amiga_best_score(name, sizeof name, &score) : scores_best(name, sizeof name, &score))
+            snprintf(best, sizeof best, "Best: %ld  %s", (long)score, name);
         course_select(now);
     }
     gfx_set_text_colours(GREY, BLACK);
-    draw_text_centered(s, 165);
+    draw_text_centered(s, 157);
+    draw_text_centered(best, 167);
 }
 
 /* As car_select: 0 chosen, -1 the timeout (attract mode), 1 Esc (back to DOS?). */
@@ -102,7 +125,7 @@ int course_menu(void)
     gfx_set_text_colours(RED, BLACK);
     draw_text_centered("CHOOSE YOUR ROAD", 10);
     gfx_set_text_colours(DARK, BLACK);
-    draw_text_centered("Up, Down: the course    Enter: drive", 186);
+    draw_text_centered("Up, Down: the course    Enter: drive", 190);
     for (int c = 0; c < COURSES; c++) draw_entry(c, false);
     kbd_flush();
     flow_song_play(DS_g_songCarSel);
@@ -111,6 +134,7 @@ int course_menu(void)
             if (shown >= 0) draw_entry(shown, false);
             draw_entry(sel, true);
             draw_details(sel);
+            draw_level(sel);
             shown = sel;
         }
         set_deadline(12000);
@@ -118,6 +142,11 @@ int course_menu(void)
         if (k == -1 || k == 1) { r = k; break; }
         if (k == 0x4800) sel = (sel + COURSES - 1) % COURSES;
         else if (k == 0x5000) sel = (sel + 1) % COURSES;
+        else if ((k == 0x4B00 || k == 0x4D00) && sel != COURSE_MOUNTAIN) {
+            course_level += k == 0x4D00 ? 1 : -1;
+            course_level = course_level < 1 ? 1 : course_level > COURSE_LEVELS ? COURSE_LEVELS : course_level;
+            draw_level(sel);
+        }
         else if ((k == 0x0D || k == ' ') && course_available(sel)) {
             course_select(sel);
             r = 0;

@@ -7,6 +7,7 @@
 #include "flow.h"
 #include "../host.h"
 #include "../course.h"
+#include "../crash_sound.h"
 #include "../xj220.h"
 #include "../keybind.h"
 #include "sim_amiga.h"
@@ -27,6 +28,7 @@ int run_game(void)
     char tmp[30];
     int r;
     s32 score;
+    int seconds = 0;                                      /* ENH: of the whole course */
 
     DSS(DS_g_lives) = 5;
     DSL(DS_g_totalScore) = 0;
@@ -45,6 +47,7 @@ int run_game(void)
     }
     for (;;) {
         course_stage_begin(DSS(DS_g_stage));              /* ENH: its road */
+        crash_sound_prepare();
         DSW(DS_g_parTime) = course_par_time(DSS(DS_g_stage));
         DSW(DS_g_stageConstB) = course_time_limit(DSS(DS_g_stage));
         far_wr(DGROUP, DS_g_xroadA, load_archive(DSTR(0x26E), 0x1E84));
@@ -72,16 +75,18 @@ int run_game(void)
         DSS(DS_g_avgSpeed) = (s16)(((s32)DSS(DS_g_avgSpeed) * 0x5A) / (s32)t);   /* _aNlmul, _aNldiv */
         DSS(DS_g_stageTime) = (s16)(t / 12);                                    /* cwd; idiv */
         timer_install_menu();                             /* run_stage restored the timer */
-        if (r == -1 && getenv("TD_ENH_ENDING")) td2_ending();   /* the developer aid */
+        if (r == -1 && getenv("TD_ENH_ENDING")) td2_ending(-1, 0);   /* the developer aid */
         if (r != 1) break;
         score = stage_score();
+        seconds += DSS(DS_g_stageTime);
         if (DSW(DS_demo_mode) != 0) score = 0;
         DSL(DS_g_totalScore) = DSL(DS_g_totalScore) + (u32)score;
         if (course_is_last(DSS(DS_g_stage))) {
-            td2_ending();                                 /* ENH: the end of Test Drive II on its courses */
+            td2_ending(score, seconds);                   /* ENH: the end of Test Drive II on its courses */
             return 0;
         }
-        if (!flow_amiga_stage_results(score)) {
+        if (td2_station(score, seconds)) {                /* ENH: the station of Test Drive II on its courses */
+        } else if (!flow_amiga_stage_results(score)) {
             stage_results(score);
         } else {
             /* The last run_stage() frame — with the "Pulling into the gas station"
@@ -218,6 +223,7 @@ void results_text(s32 score)
     else
         snprintf(buf, sizeof buf, "you %2d seconds.", (int)secs);                             /* DS:082D */
     results_add_line(buf);
+    if (sim_gas != GAS_FINE) results_add_line("You ran out of gas once.");                     /* ENH */
     snprintf(buf, sizeof buf, "That kind of time is worth");                                  /* DS:083E */
     results_add_line(buf);
     snprintf(buf, sizeof buf, "%ld points.", (long)score);                                    /* DS:0859 */
@@ -257,6 +263,14 @@ void results_scroll(void)
     }
 }
 
+static void game_over(void)
+{
+    enh_cover_sprite(far_rd(DGROUP, DS_spr_gvrm));
+    blit_and_own(far_rd(DGROUP, DS_spr_gvrm));            /* GAME OVER mask */
+    blit_or_own(far_rd(DGROUP, DS_spr_govr));
+    lives_wait(0);
+}
+
 /* 0x1DC0 run_stage — game_flow.md §4, scene_render.md §4.9 (verified against disassembly 0x1DC0-0x1F4D) */
 int run_stage(void)
 {
@@ -278,6 +292,7 @@ int run_stage(void)
     blit_copy_own(far_rd(DGROUP, DS_car_handles));       /* dash */
     blit_copy_own(far_rd(DGROUP, DS_spr_roof));
     DSW(DS_g_stageTime) = 0;
+    sim_gas = GAS_FINE;                                   /* ENH */
     kb_set_active(true);                                  /* PORT: key bindings while driving */
     sim_amiga_stage_begin();                              /* AMIGA */
     enh_stage_begin();                                    /* ENH: enhanced renderer */
@@ -321,6 +336,17 @@ int run_stage(void)
             snd_stop_all();
             flow_drive_sound_stop();                      /* AMIGA */
             DSW(DS_g_avgSpeed) = (u16)(DSW(DS_road_pos) - course_road_start(DSS(DS_g_stage)) - 0x2D);
+            if (sim_gas != GAS_FINE) {                    /* ENH: Test Drive II's station was missed: that costs a */
+                DSW(DS_g_stageTime) = (u16)(DSW(DS_g_stageTime) + 0xF0);     /* life and time, but the drive goes on */
+                if (DSW(DS_g_stageTime) > STAGE_CLOCK_MAX) DSW(DS_g_stageTime) = STAGE_CLOCK_MAX;
+                DSW(DS_g_lives) = (u16)(DSW(DS_g_lives) - 1);
+                bool on = lives_wait_text(DSS(DS_g_lives), sim_gas == GAS_WRONG_LANE
+                    ? "You're out of gas!\nThe pump won't reach\nto that lane." : course_is_last(DSS(DS_g_stage))
+                    ? "You're out of gas!\nYou missed the finish line.\nHope you enjoy the walk."
+                    : "You're out of gas!\nYou missed the gas station.\nHope you enjoy the walk.");
+                if (!on) { r = -1; break; }
+                if (DSW(DS_g_lives) == 0) { game_over(); r = 0; break; }
+            }
             if (course_is_last(DSS(DS_g_stage)) && !td2_ending_ready()) {
                 flow_ending_song(true);                   /* AMIGA: EndSuccess with the Amiga music */
                 if (!amiga_ending()) {                    /* AMIGA: the Amiga's dealership, cockpit and note */
@@ -342,10 +368,7 @@ int run_stage(void)
         enh_crash_sequence();
         DSW(DS_g_lives) = (u16)(DSW(DS_g_lives) - 1);
         if (DSW(DS_g_lives) == 0) {
-            enh_cover_sprite(far_rd(DGROUP, DS_spr_gvrm));
-            blit_and_own(far_rd(DGROUP, DS_spr_gvrm));    /* GAME OVER mask */
-            blit_or_own(far_rd(DGROUP, DS_spr_govr));
-            lives_wait(0);
+            game_over();
             r = 0;
             break;
         }

@@ -14,11 +14,15 @@ Based on [kylofon's Test Drive Enhanced](https://github.com/kylofon/testdrive-en
 * The Amiga's police car, a police siren, and the measured speed on the ticket.
 * A Jeep Cherokee XJ in the traffic, drawn by StrikerAUT.
 * The Amiga's engine sound while driving, instead of the PC speaker's.
-* The Amiga's high-score table and name entry, with the back of your car, and a button to reset the high scores.
+* The Amiga's high-score table and name entry, with the back of your car, and buttons to reset the high scores of each course.
 * A Corvette that revs up to 8200 rpm, pulls harder in fourth gear and skids a little sooner.
 * A sixth car to drive, the Jaguar XJ220, in the PC and the Amiga version (its files are in `assets/xj220` beside the program).
-* A choice of courses: the game's own mountain road, and the roads of Test Drive II if you have its PC version (work in progress:
-  with their tunnels, landscape, trees, buildings, signs and ending, no bridges yet).
+* A choice of courses: the game's own mountain road, and the roads of Test Drive II if you have its PC version with their
+  tunnels, landscape, trees, buildings, signs, graffiti, bridges, sea, traffic, petrol stations and ending. Each has its own
+  high scores, and the title sequence shows them in turn. There you have to stop at the petrol station yourself, between the two lines and in the right lane, or you
+  lose a life and walk.
+* North Germany among them is the Northern Germany Challenge, the unofficial fan expansion of the Amiga's Test Drive II by
+  mombasajoe. Greetings to mombasajoe, Forum64, a1k.org and the German Amiga Community (GAC)!
 * A strip of the bonnet in view while driving, in the shape and colour of each car.
 * The Amiga's insects on the windscreen at high speed, and graffiti on the rock face:
   a rare smiley, a snail, a speed camera, a chequered flag and a line of writing on every stage.
@@ -56,12 +60,13 @@ You need the files of the original DOS *Test Drive*. They are not included.
    Test Drive\
    ├── Game\                    <- your original game files (TDEGA.EXE, CARS.TXT, SCORES, ...)
    ├── Game Amiga\              <- optional: the Amiga disk image (.adf), for the Amiga features
-   ├── Game TD2\                <- optional: the files of Test Drive II (PC), for its courses
-   │   └── Amiga\            <- optional: the folders "scen", "pics" and "cars" of its Amiga version, for trees, buildings, horizons and the ending
+   ├── Game TD2\                <- optional: all files of Test Drive II (PC), for its courses and EGA cars
+   │   └── Amiga\            <- optional: the folders "scen", "pics" and "cars" of its Amiga version (WHDLoad), for trees, buildings, horizons and the ending
+   ├── Game TD2 ADF\            <- or for the same: the disk images (.adf) of its Amiga version, without North Germany's scenery
    ├── Test Drive Enhanced.exe  <- the launcher
    ├── testdrive-enhanced.exe   <- the game
    ├── SDL3.dll
-   ├── assets\                  <- the Jaguar XJ220
+   ├── assets\                  <- the Jaguar XJ220 and the police cars of the European Challenge
    ├── libiconv-2.dll
    └── (the other files from the zip)
    ```
@@ -120,7 +125,12 @@ Or `make run GAME_DIR=Game SCALE=3`.
 | `--keys NAME=CODE,...` | Key bindings while driving (the launcher's Game settings > Key bindings; names in `src/keybind.c`) |
 | `--amiga LIST` | Amiga features: `all`, or any of `intro,menu,dashboards,music,engine,projection,sky,cliffs,traffic,vehicles,cops,wide-roads,signs` |
 | `--amiga-disk PATH` | The Amiga disk: the `.adf`, a folder holding it, or a folder with its files (default `Game Amiga`) |
-| `--reset-scores` | Put the high scores back as they were before the first game and exit: the Amiga's if `--amiga` has `menu`, else the PC version's |
+| `--td2-dir DIR` | Folder with the files of Test Drive II, for its courses (default: `Game TD2` beside the program) |
+| `--td2-disks DIR` | Folder with the disk images (`.adf`) of Test Drive II for the Amiga, for the scenery of its courses (default: `Game TD2 ADF` beside the program) |
+| `--td2-level N` | Level of the Test Drive II courses at the start, 1 (default) to 12: how much traffic there is. Left and Right change it in the choice of courses |
+| `--td2-whdload DIR` | Folder of its WHDLoad version, for the same; only this one has the scenery of North Germany |
+| `--crash-sound FILE` | A sound of your own for the crash, `.wav` or (on Windows) `.mp3`; without it the game's own |
+| `--reset-scores`, `--reset-scores=COURSE` | Put the high scores back as they were before the first game and exit: those of every course, or of one (`mountain`, `master`, `california`, `europe`, `germany`); the Amiga's if `--amiga` has `menu`, else the PC version's |
 | `--check` | Verify `TDEGA.EXE` loads and exit, without opening a window |
 
 Alt+Enter toggles fullscreen. The window keeps the 4:3 aspect of a 200-line EGA monitor.
@@ -219,6 +229,10 @@ the radar measured.
 With the Amiga cops (`--amiga cops`) the police car keeps the Amiga's speed but starts 20 road units behind you
 instead of 30, so it shows in the mirror at once.
 
+With the Amiga vehicles, the European Challenge has the police cars of its six countries, with blue lights, brake lights
+and a siren in the style of each country in the late 1980s. The German one is the police of the Northern Germany
+Challenge as well. They are in `assets/police`, made by `tools/make_police.py`.
+
 ### Amiga engine sound
 
 With `--amiga engine` (**Game settings > Amiga features > Amiga engine sound** in the launcher) the drive has the
@@ -229,14 +243,11 @@ cars). The tyres squeal and the radar detector beeps as on the Amiga. Three thin
 the middle instead of hard left and right, the squeal fades in and out because the DOS simulation only knows whether
 the car skids, not how much, and a change down at too high a speed squeals briefly in place of the PC's grinding noise.
 
-### Optional crash sound (PC and Amiga mode)
+### Crash sound (PC and Amiga version)
 
-The enhanced crash animation supports an optional WAV sound effect.
-
-To enable it:
-1. Obtain a WAV sound effect that you are legally allowed to use.
-2. Create an `assets` directory next to the executable.
-3. Place the WAV file there and name it `crash.wav`.
-
-The sound effect is not included in this repository.
-If the file is missing, the game continues without the additional sound.
+* On the courses of Test Drive II the crash has the original sound of its Amiga version (`sfx/crash`), from the image of the
+  disk The Duel or from the WHDLoad version.
+* On the mountain road the game makes one itself: on the Amiga the original is silent there. It also stands in for Test
+  Drive II's when its files are missing.
+* A sound of your own, `.wav` or `.mp3`, is chosen in the launcher (**Crash sound**) or with `--crash-sound FILE` and is
+  played on every course, up to 30 seconds of it. MP3 is read by Windows itself; on other systems it has to be a WAV.

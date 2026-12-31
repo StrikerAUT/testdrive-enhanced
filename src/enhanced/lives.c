@@ -1,4 +1,4 @@
-/* ENH: the box with the lives left after a crash; see lives.h. Drawn over the finished picture, so it is the
+/* ENH: the box with the lives left after a crash, and the one of the pause; see lives.h. Drawn over the finished picture, so it is the
  * same in the PC and the Amiga version. */
 #include "lives.h"
 #include "enhanced.h"
@@ -19,6 +19,7 @@ enum { BOX_W = 196, BOX_H = 50, BOX_X = (320 - BOX_W) / 2, BOX_Y = 40 };
 
 static int  shown;                                         /* lives */
 static bool prompt;
+static const char *about;                                  /* what happened, or NULL */
 
 /* a small car from the front: r body and h its lighter edge in the colours of the car driven, d tyres, w window, y lamp */
 static const char CAR[7][12] = {
@@ -55,11 +56,20 @@ static void draw_box(u32 *xrgb, int w, int h)
     pic = xrgb;
     pw = w;
     ph = h;
-    rect(BOX_X, BOX_Y, BOX_W, BOX_H, 0xFFFFFF);
-    rect(BOX_X + 1, BOX_Y + 1, BOX_W - 2, BOX_H - 2, 0x101018);
-    char s[24];
-    snprintf(s, sizeof s, shown == 1 ? "%d life left" : "%d lives left", shown);
-    text(s, BOX_Y + 6, 1, 0xFFFFFF);
+    int up = about ? 36 : 0;                               /* room for it above the rest */
+    int left = about ? BOX_X - 16 : BOX_X, wide = 320 - 2 * left;
+    rect(left, BOX_Y - up, wide, BOX_H + up, 0xFFFFFF);
+    rect(left + 1, BOX_Y - up + 1, wide - 2, BOX_H + up - 2, 0x101018);
+    char s[40];
+    int y = BOX_Y - up + 6;
+    for (const char *p = about; p && *p; y += 11) {
+        size_t n = strcspn(p, "\n");
+        snprintf(s, sizeof s, "%.*s", (int)n, p);
+        text(s, y, 1, 0xFFFFFF);
+        p += p[n] ? n + 1 : n;
+    }
+    snprintf(s, sizeof s, shown == 0 ? "That was your last life." : shown == 1 ? "%d life left" : "%d lives left", shown);
+    text(s, BOX_Y + 6, 1, about ? 0xFF6050 : 0xFFFFFF);
     int n = shown < MAX_CARS ? shown : MAX_CARS;
     for (int k = 0; k < n; k++)
         for (int r = 0; r < 7; r++)
@@ -72,12 +82,27 @@ static void draw_box(u32 *xrgb, int w, int h)
     if (prompt) text("Press SPACE or ENTER", BOX_Y + 35, 1, 0xFFE040);
 }
 
+static void draw_pause(u32 *xrgb, int w, int h)
+{
+    enum { W = 164, H = 44, X = (320 - W) / 2, Y = 44 };
+    pic = xrgb;
+    pw = w;
+    ph = h;
+    rect(X, Y, W, H, 0xFFFFFF);
+    rect(X + 1, Y + 1, W - 2, H - 2, 0x101018);
+    text("PAUSE", Y + 8, 2, 0xFFFFFF);
+    text("Press any key", Y + 30, 1, 0xFFE040);
+}
+
+void pause_box(bool on) { host_set_overlay(on ? draw_pause : NULL); }
+
 bool lives_wait(int lives)
 {
     if (DSW(DS_demo_mode) != 0) return true;
     shown = lives;
     prompt = false;
-    if (lives > 0) host_set_overlay(draw_box);
+    bool box = lives > 0 || about;
+    if (box) host_set_overlay(draw_box);
     u64 t0 = host_time_ns();
     int k;
     for (;;) {
@@ -88,10 +113,18 @@ bool lives_wait(int lives)
         if (k > 0 && prompt) break;
         if (!prompt) {
             prompt = true;
-            host_set_overlay(lives > 0 ? draw_box : NULL); /* shows the picture again, now with the prompt */
+            host_set_overlay(box ? draw_box : NULL); /* shows the picture again, now with the prompt */
         }
     }
     host_set_overlay(NULL);
     host_kbd_flush();
     return k > 0;
+}
+
+bool lives_wait_text(int lives, const char *text_about)
+{
+    about = text_about;
+    bool on = lives_wait(lives);
+    about = NULL;
+    return on;
 }

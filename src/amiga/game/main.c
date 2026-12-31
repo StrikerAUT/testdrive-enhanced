@@ -13,6 +13,7 @@
 #include "../ahost.h"
 #include "../amem.h"
 #include "../asymbols.h"
+#include "../../course.h"
 #include "../../keybind.h"
 #include "../paula.h"
 #include "../platform/audio.h"
@@ -40,6 +41,20 @@ s16 high_scores(s32 score, s16 car)
     }
     /* PORT: saved before the table is shown, not after: closing the window there would lose the new name */
     if (dirty) scores_save(names, scores, cars);
+    if (DS16(D_g_selectedCar) < 0 && course_score_name()) {
+        /* ENH: attract mode shows the tables of all courses in turn, from the mountain road on (flow_amiga.c) */
+        const int now = course_selected();
+        scores_vbl = SCORES_TURN * 60;
+        r = scores_show(names, scores, cars);
+        for (int c = COURSE_MOUNTAIN + 1; c < COURSES && r == -1 && !quit_requested(); c++) {
+            if (!course_available(c)) continue;
+            course_select(c);
+            if (scores_load(names, scores, cars)) scores_save(names, scores, cars);
+            r = scores_show(names, scores, cars);
+        }
+        scores_vbl = 0x384;
+        course_select(now);
+    } else
     r = scores_show(names, scores, cars);
     if (!quit_requested() && DS16(D_g_selectedCar) < 0) r = credits_show();   /* first run / attract */
 out:

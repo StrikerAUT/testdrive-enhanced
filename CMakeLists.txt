@@ -15,6 +15,10 @@ file(GLOB_RECURSE TD_AMIGA_SOURCES CONFIGURE_DEPENDS src/amiga/*.c)
 add_executable(testdrive-enhanced ${TD_SOURCES})
 target_include_directories(testdrive-enhanced PRIVATE src)
 target_link_libraries(testdrive-enhanced PRIVATE SDL3::SDL3)
+if(WIN32)
+    # Windows' own reader for MP3 (src/crash_sound.c); its DLLs are loaded when they are needed.
+    target_link_libraries(testdrive-enhanced PRIVATE ole32 mfuuid)
+endif()
 
 if(MSVC)
     target_compile_options(testdrive-enhanced PRIVATE /W3)
@@ -40,6 +44,10 @@ endif()
 add_custom_command(TARGET testdrive-enhanced POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_CURRENT_SOURCE_DIR}/assets/xj220/pc $<TARGET_FILE_DIR:testdrive-enhanced>/assets/xj220/pc
     COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_CURRENT_SOURCE_DIR}/assets/xj220/amiga $<TARGET_FILE_DIR:testdrive-enhanced>/assets/xj220/amiga)
+
+# The police cars of the European Challenge (src/enhanced/police.h) beside the program.
+add_custom_command(TARGET testdrive-enhanced POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_CURRENT_SOURCE_DIR}/assets/police $<TARGET_FILE_DIR:testdrive-enhanced>/assets/police)
 
 # The game's launcher ("Test Drive Enhanced"): the version (PC or Amiga), the game folders, the options and the
 # Amiga features; built beside testdrive-enhanced.exe. It needs wxWidgets 3.2 (MSYS2:
