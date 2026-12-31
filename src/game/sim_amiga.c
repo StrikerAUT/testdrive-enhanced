@@ -29,6 +29,8 @@ static bool sign_seen;                      /* a speed-limit sign was passed on 
 static bool next_art[2];                    /* the next oncoming / same-direction truck has the Amiga's picture */
 static u8 last_car[2][2];                   /* the look of the last oncoming / same-direction sedan, van */
 static u8 next_rx7;                         /* the next RX-7's look */
+#define OPEL_SKIPS 5                         /* one of so many turns of the Opel GT goes to another car */
+#define OPEL_BONUS 7                         /* and with this it comes 0.8 times as often there as the cars it takes turns with */
 static int seen[SCENERY_CARS + 24], turn;   /* on Test Drive II's courses: when each look and model last came */
 static int log_stage = -1;                  /* where the lorry with logs has come our way */
 
@@ -95,14 +97,17 @@ u16 sim_amiga_traffic_speed(u16 dos_speed, u16 type, bool samedir)
  * In the PC version all are in the colours of the EGA: Test Drive II's cars from its PC version, the lorry with logs is our
  * own drawing, and the others are this game's. In Europe and Northern Germany a European lorry carries the logs; the cattle lorry is only in
  * Europe. An Audi 100 takes the place of the limousine there, in the PC version as well (course_audi). The Saab
- * is very rare in the Master Challenge and in California. */
+ * is very rare in the Master Challenge and in California. The Opel GT drives everywhere, in either version, but a little less
+ * often than the others: one of OPEL_SKIPS of its turns goes to another car. */
 static u16 td2_car(bool samedir, int type)
 {
     static const struct { int art, type, model; } OWN[] = { { CAR_AMIGA, 0, 0 }, { CAR_AMIGA, 1, 1 }, { CAR_YELLOW, 1, 1 },
         { CAR_AMIGA, 2, 2 }, { CAR_JEEP, 2, 3 }, { CAR_JEEP, 3, 3 }, { CAR_AMIGA, 4, 4 }, { CAR_JEEP, 4, 3 },
+        { CAR_OPEL, 1, 5 }, { CAR_OPEL, 3, 5 }, { CAR_OPEL, 4, 5 },
         { CAR_AMIGA, 3, 4 } };                             /* the last one: only without the pictures of Test Drive II */
-    int n = scenery_cars(), own_cars = !amiga.vehicles && !course_audi() ? 0 : (int)SDL_arraysize(OWN) - (n > 0);
+    int n = scenery_cars(), own_cars = (int)SDL_arraysize(OWN) - (n > 0);
     int best = -1, art = CAR_EGA, look = 0, model = 0;
+    bool opel = n > 0 || amiga.vehicles || SDL_rand(2 * OPEL_SKIPS - 1) < OPEL_SKIPS - 1;    /* else it takes turns with the EGA car */
     turn++;
     int stage = course_selected() * 16 + DSS(DS_g_stage);
     bool none = course_no_logs(DSS(DS_g_stage));
@@ -120,21 +125,29 @@ static u16 td2_car(bool samedir, int type)
         if (samedir) log_stage = stage;
         return CAR_LOGS;
     }
+pick:
     for (int i = 0; i < n + own_cars; i++) {
-        bool own = i >= n, limousine = own && OWN[i - n].model == 4;
+        bool own = i >= n, limousine = own && OWN[i - n].model == 4, gt = own && OWN[i - n].art == CAR_OPEL;
         if ((own ? OWN[i - n].type : scenery_car_type(i)) != type) continue;
-        if (own && !limousine && !amiga.vehicles) continue;
+        if (gt && !opel) continue;
+        if (own && !gt && !amiga.vehicles && !(limousine && course_audi())) continue;
         if (!own && (none || euro_logs) && scenery_car_model(i) == SCENERY_LOG_TRUCK) continue;
         if (!own && !europe && scenery_car_model(i) == SCENERY_CATTLE_TRUCK) continue;
         if (!own && !saab && scenery_car_model(i) == SCENERY_SAAB) continue;
         int a = !own ? CAR_TD2 + i : limousine && course_audi() ? CAR_AUDI : OWN[i - n].art, m = SCENERY_CARS + (own ? 16 + OWN[i - n].model : scenery_car_model(i));
         int l = own ? m : i;
-        int score = SDL_min(turn - seen[m], 12) * 3 + SDL_min(turn - seen[l], 40) + SDL_rand(14);
+        int score = SDL_min(turn - seen[m], 12) * 3 + SDL_min(turn - seen[l], 40) + SDL_rand(14) + (gt ? OPEL_BONUS : 0);
         if (logs && !own && scenery_car_model(i) == SCENERY_LOG_TRUCK) { score = 1 << 20; if (samedir) log_stage = stage; }
         if (score > best) { best = score; art = a; look = l; model = m; }
     }
     if (best < 0) return CAR_EGA;
     seen[look] = seen[model] = turn;
+    if (art == CAR_OPEL && (n > 0 || amiga.vehicles) && SDL_rand(OPEL_SKIPS) == 0) {
+        opel = false;
+        best = -1;
+        art = CAR_EGA;
+        goto pick;
+    }
     return (u16)art;
 }
 
@@ -152,7 +165,7 @@ static int mountain_car(int model)
 
 /* The mountain road: Amiga and EGA cars take turns in each direction (a stage has only a few), starting with either; the
  * RX-7 has a turn of its own through its three looks. The van and the sedans take turns with the Jeep as well, and in
- * either version with the van and the Mercedes of Test Drive II, if its pictures are there. On the last two stages one of
+ * either version with the van and the Mercedes of Test Drive II, if its pictures are there, and the sedans with the Opel GT. On the last two stages one of
  * RARE_LOGS lorries is the American one with logs, in either version. */
 #define RARE_LOGS 16
 u16 sim_amiga_car_art(bool samedir, u16 type)
@@ -163,12 +176,17 @@ u16 sim_amiga_car_art(bool samedir, u16 type)
         return (u16)(td2 < 0 ? CAR_LOGS : td2);
     }
     if (type % 5 >= 2) {
-        u16 look[4] = { CAR_EGA };
+        u16 look[5] = { CAR_EGA };
         int n = 1, td2 = mountain_car(type % 5 == 2 ? SCENERY_VAN : SCENERY_MERCEDES);
         if (amiga.vehicles) { look[n++] = CAR_AMIGA; look[n++] = CAR_JEEP; }
         if (td2 >= 0) look[n++] = (u16)td2;
+        const int others = n;
+        if (type % 5 > 2) look[n++] = CAR_OPEL;                /* the last one */
         u8 *l = &last_car[samedir][type % 5 == 2];             /* the van and the sedans each have their turns */
-        *l = (u8)((*l + 1 + (n > 2 ? SDL_rand(n - 1) : 0)) % n);            /* never the same twice running */
+        const u8 last = (u8)(*l % n);
+        *l = (u8)((last + 1 + (n > 2 ? SDL_rand(n - 1) : 0)) % n);          /* never the same twice running */
+        if (n > others && *l == others && SDL_rand(OPEL_SKIPS) == 0)       /* another one, not the last one if there is a choice */
+            *l = (u8)(others > 1 ? (last + 1 + (others > 2 ? SDL_rand(others - 1) : 0)) % others : 0);
         return look[*l];
     }
     if (!amiga.vehicles) return CAR_EGA;

@@ -32,6 +32,7 @@
 #include "../crash_sound.h"
 #include "../euro_truck.h"
 #include "../audi.h"
+#include "../opel_gt.h"
 #include "../log_truck_ega.h"
 #include "../scenery.h"
 #include "../td2_cars.h"
@@ -1123,12 +1124,13 @@ static Hole hole_at(const Row *r) { return (Hole){ r->sx, r->sy, r->hw, r->wr, 1
 #define ROAD_SHP "Pics/Road.Shp"
 #define PIC_LOGS      20
 #define PIC_AUDI      22
-#define PIC_TD2       24
+#define PIC_OPEL      24
+#define PIC_TD2       26
 static const AmigaImage *am_clf0, *am_cloud[4], *am_pol[5], *am_pst[4], *am_sign[16][5], *am_car[PIC_TD2 + 2 * SCENERY_CARS];
 static u32 am_cliff_rgb;
 /* Pixels of am_car per pixel of the DOS game's largest picture. 10, 11: the yellow RX-7's front and back; from
  * CAR_COP the police car's back (+ 1: lights flashing, + 2: braking), from CAR_COP_FRONT its front (+ 1: flashing);
- * PIC_JEEP the Jeep's front, + 1: its back; PIC_LOGS our own lorry with logs, PIC_AUDI our Audi 100, the same; from PIC_TD2 the traffic of Test Drive II, front and back. */
+ * PIC_JEEP the Jeep's front, + 1: its back; PIC_LOGS our own lorry with logs, PIC_AUDI our Audi 100, PIC_OPEL our Opel GT, the same; from PIC_TD2 the traffic of Test Drive II, front and back. */
 static double am_car_detail[PIC_TD2 + 2 * SCENERY_CARS];
 #define CAR_COP       12
 #define CAR_COP_FRONT 16
@@ -1260,6 +1262,13 @@ static const AmigaImage *audi_make(bool back, bool ega, bool stands)
     return im;
 }
 
+/* The Opel GT; its tyres roll as well. */
+static const AmigaImage *opel_make(bool back, bool ega, bool stands)
+{
+    static AmigaImage made[2][2][2];
+    return drawing_make(made[stands], back, ega, OPEL_W, OPEL_H, OPEL[stands][back][0], OPEL_CHARS, OPEL_RGB);
+}
+
 static const AmigaImage *jeep_make(bool back, bool stands)
 {
     static AmigaImage made[2][2];
@@ -1319,7 +1328,7 @@ static void amiga_cop_load(void)
     }
 }
 
-bool enh_traffic_pictures(void) { return amiga.vehicles || scenery_cars() || course_own_logs() || course_rare_logs(DSS(DS_g_stage)); }
+bool enh_traffic_pictures(void) { return am_car[PIC_OPEL] != NULL; }           /* the Opel GT is on every course */
 
 bool enh_cop_amiga(void) { return am_car[CAR_COP] && (police_country() != POLICE_US || sim_amiga_cop_art() == CAR_AMIGA); }
 
@@ -1330,6 +1339,7 @@ static int car_picture(int type, int art)
     if (type <= 9 && art >= CAR_TD2 && art < CAR_TD2 + scenery_cars()) return PIC_TD2 + 2 * (art - CAR_TD2) + type / 5;
     if (type <= 9 && art == CAR_LOGS) return am_car[PIC_LOGS + type / 5] ? PIC_LOGS + type / 5 : -1;
     if (type <= 9 && art == CAR_AUDI) return am_car[PIC_AUDI + type / 5] ? PIC_AUDI + type / 5 : -1;
+    if (type <= 9 && art == CAR_OPEL) return am_car[PIC_OPEL + type / 5] ? PIC_OPEL + type / 5 : -1;
     if (!amiga.vehicles || art == CAR_EGA || type > 9) return -1;
     if (art == CAR_JEEP && am_car[PIC_JEEP + type / 5]) return PIC_JEEP + type / 5;
     if (art == CAR_YELLOW && type % 5 == 1 && am_car[10 + type / 5]) return 10 + type / 5;
@@ -1356,6 +1366,10 @@ static void amiga_art_load(void)
     for (int i = 0; i < 2 && course_audi(); i++) {
         am_car[PIC_AUDI + i] = audi_make(i, !amiga.vehicles, false);
         am_car_detail[PIC_AUDI + i] = AUDI_DETAIL;
+    }
+    for (int i = 0; i < 2; i++) {
+        am_car[PIC_OPEL + i] = opel_make(i, !amiga.vehicles, false);
+        am_car_detail[PIC_OPEL + i] = OPEL_DETAIL;
     }
     for (int i = 0; i < POLICE_PICS && europe; i++) {      /* the police of its countries */
         am_car[CAR_COP + i] = police_picture(i);
@@ -3539,8 +3553,9 @@ void enh_cars_stand(void)
             if (!items[i].am) continue;
             bool jeep = am_car[PIC_JEEP + back] && items[i].am->img == am_car[PIC_JEEP + back];
             bool audi = am_car[PIC_AUDI + back] && items[i].am->img == am_car[PIC_AUDI + back];
-            if (!jeep && !audi) continue;
-            const AmImg *a = amimg_get(jeep ? jeep_make(back, true) : audi_make(back, !amiga.vehicles, true));
+            bool opel = am_car[PIC_OPEL + back] && items[i].am->img == am_car[PIC_OPEL + back];
+            if (!jeep && !audi && !opel) continue;
+            const AmImg *a = amimg_get(jeep ? jeep_make(back, true) : opel ? opel_make(back, !amiga.vehicles, true) : audi_make(back, !amiga.vehicles, true));
             if (!a) continue;
             items[i].am = a;
             any = true;

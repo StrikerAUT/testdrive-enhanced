@@ -19,6 +19,7 @@ enum { CAR_EGA, CAR_AMIGA, CAR_YELLOW, CAR_JEEP,     /* yellow: only the RX-7, t
                                                    * Jeep: only the van and the sedans */
        CAR_LOGS,                                  /* the game's own lorry with logs (course_own_logs, course_rare_logs) */
        CAR_AUDI,                                  /* its Audi 100 (course_audi) */
+       CAR_OPEL,                                  /* its Opel GT, on every course: only the sedans and, on Test Drive II's, the RX-7 */
        CAR_TD2 };                                 /* from here on scenery_car(art - CAR_TD2) */
 u16  sim_amiga_car_art(bool samedir, u16 type);
 /* The same for the police car: a chase begins; the look of the police car of this chase. */
