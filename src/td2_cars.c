@@ -29,6 +29,11 @@
 #define W 320
 #define H 200
 #define SHOW_H 88                                 /* the showroom's picture; the data sheet is below */
+#define PORSCHE_959 1                             /* their places in CAR */
+#define RUF 6
+#define CAMARO 7
+#define GTO 9
+#define MIRROR_GLASS_Y 27                         /* the first row of the mirror's glass, 17 rows high */
 #define GAS_PC_Y 85                               /* from the showroom to the petrol station */
 #define GAS_AMIGA_Y 96
 
@@ -457,7 +462,7 @@ static u8 *make_bin(int k, size_t *size)
             for (int c = 0; c < 2; c++) {
                 int from = c ? inst.y : inst.x;
                 r[0x17A + 2 * i + c] = (u8)(from + tip(b + 0x179, 104, c, i * 2, 5));       /* mph */
-                r[0x328 + 2 * i + c] = (u8)(from + tip(b + 0x24F, 128, c, i * 64, 125));    /* 64 rpm */
+                r[0x328 + 2 * i + c] = (u8)(from + tip(b + 0x24F, 128, c, SDL_min(i * 64, le(b + 2)), 125));    /* 64 rpm; the GTO's are wrong above the limit */
             }
         }
         *size = 0x4D6;
@@ -467,6 +472,50 @@ static u8 *make_bin(int k, size_t *size)
     done(&bin);
     done(&dash);
     return r;
+}
+
+/* The mirror's frame of the Amiga's cars hangs higher, up to 7 rows: its glass comes to where this game draws the road behind. The stem of
+ * the older cars' reaches the roof as before. */
+static void hang_mirror(Pic *s)
+{
+    const int mid = 64;                                             /* a column of the glass, beside the stem */
+    int top = 0, glass, lead = 0;
+    if (s->w <= mid) return;
+    while (top < s->h && !s->px[top * s->w + mid]) top++;
+    for (glass = top; glass < s->h && s->px[glass * s->w + mid]; ) glass++;
+    int down = MIRROR_GLASS_Y - (s->y + glass);
+    if (glass >= s->h || down <= 0) return;
+    if (top) lead = down;                                           /* it begins with the stem */
+    u8 *px = lead ? malloc((size_t)s->w * (s->h + lead)) : NULL;
+    if (px) {
+        for (int y = 0; y < s->h + lead; y++) memcpy(px + y * s->w, s->px + (y < lead ? 0 : y - lead) * s->w, (size_t)s->w);
+        free(s->px);
+        s->px = px;
+        s->h += lead;
+    } else s->y += down;
+}
+
+/* The PC's frame under the Amiga's: black dots of it would stick out. What the glass covers (x from 240) stays,
+ * and the black holder on the windscreen of the 959 and the RUF, which the Amiga's pictures do not have. */
+static void under_amiga_mirror(int k, Pic *pc)
+{
+    File f = am_file(k, "dash.shp");
+    Pic s = am_pic(f, "mirr");
+    done(&f);
+    if (!s.px || !pc->px) { free(s.px); return; }
+    hang_mirror(&s);
+    for (int y = 0; y < pc->h; y++) {
+        int row = pc->y + y, at = row - s.y, first = W, last = -1;
+        if ((k == PORSCHE_959 || k == RUF) && at < 0) continue;
+        for (int x = 0; at >= 0 && at < s.h && x < s.w; x++)
+            if (s.px[at * s.w + x]) { last = (s.x & ~15) + x; if (first == W) first = last; }
+        bool glass = row >= MIRROR_GLASS_Y && row < MIRROR_GLASS_Y + 17;
+        for (int x = 0; x < pc->w; x++) {
+            int sx = pc->x + x;
+            if ((sx < first || sx > last) && !(glass && sx >= 240)) pc->px[y * pc->w + x] = 15;
+        }
+    }
+    free(s.px);
 }
 
 /* The cockpit. This game draws the instruments again with their needles, then the rim of the wheel over them in the three
@@ -523,6 +572,7 @@ static u8 *make_dash(int k, size_t *size)
     Pic mirror = pc_pic(f, "mirr");
     mirror.hx = mirror.hy = 0;
     mirror.y += 19;                                                 /* its window begins there */
+    if (amiga.dashboards) under_amiga_mirror(k, &mirror);
     add_pic_as(&a, "mirr", mirror, true);
     for (int d = 0; d < 10 && td2_car_digits(k); d++) {
         snprintf(name, sizeof name, "dgt%d", d);
@@ -668,6 +718,16 @@ static void window_colours(u8 map[32])
     free(road);
 }
 
+/* The bonnet's last row, 116, still has the road's colours, but two cars have the dash's number for the dash's edge there:
+ * the GTO's blue came out green, the Camaro's grey red. */
+static void mend_seam(int k, Pic *s)
+{
+    int from = k == GTO ? 9 : 30, to = k == GTO ? 15 : 21, y = 116 - s->y;
+    if ((k != GTO && k != CAMARO) || y < 0 || y >= s->h) return;
+    for (int x = 0; x < s->w; x++)
+        if (s->px[y * s->w + x] == from) s->px[y * s->w + x] = (u8)to;
+}
+
 static u8 *make_amiga_dash(int k, size_t *size)
 {
     File f = am_file(k, "dash.shp");
@@ -691,6 +751,8 @@ static u8 *make_amiga_dash(int k, size_t *size)
             a.data.failed = true;
             break;
         }
+        if (!strcmp(PART[i][0], "mirr")) hang_mirror(&s);
+        if (!strcmp(PART[i][0], "hood") || !strcmp(PART[i][0], "hdcr")) mend_seam(k, &s);
         for (int p = 0; p < s.w * s.h; p++) s.px[p] = i < 11 ? map[s.px[p] & 31] : s.px[p] & 31;
         if (s.w & 15) {                                             /* whole words */
             Pic wide = { s.w + 8, s.h, s.hx, s.hy, s.x, s.y, calloc((size_t)(s.w + 8) * s.h, 1) };
@@ -702,6 +764,20 @@ static u8 *make_amiga_dash(int k, size_t *size)
     }
     done(&f);
     return finish(&a, size);
+}
+
+/* The 215 tips of a needle on its pivot `p`, for a dial that begins and ends as far from its lowest point. The Amiga's tables
+ * run on past the end, back to 0 and round again: there the needle stays at the last mark, as in the PC version's. */
+static void dial(u8 *t, const u8 *p)
+{
+    float first = 0;
+    for (int i = 0; i < 215; i++) {
+        float a = SDL_atan2f((float)(p[0] - t[2 * i]), 1.2f * (float)(t[2 * i + 1] - p[1]));    /* 0: down, clockwise */
+        if (a < 0) a += 2 * SDL_PI_F;
+        if (i == 0) first = a;
+        if (a <= 2 * SDL_PI_F - first) continue;
+        for (; i < 215; i++) memcpy(t + 2 * i, t + 2 * i - 2, 2);
+    }
 }
 
 static u8 *make_amiga_record(int k, size_t *size)
@@ -717,6 +793,11 @@ static u8 *make_amiga_record(int k, size_t *size)
         memcpy(r + 0x16C, f.p + 0x2EC, 14);
         memcpy(r + 0x17A, f.p + 0x328, 430);
         memcpy(r + 0x328, f.p + 0x4D8, 430);
+        if (!td2_car_digits(k)) {
+            memcpy(r + 0x17A, r + 0x17C, 2);                        /* none for 0 mph (0, 0): the first one's */
+            dial(r + 0x17A, r + 0x16E);
+        }
+        dial(r + 0x328, r + 0x170);
         if (td2_car_digits(k)) memcpy(r + 0x4D6 - 12, f.p + 0x2FA, 12);   /* its numbers' places; no needle goes there */
         *size = 0x4D6;
     }
