@@ -1906,6 +1906,8 @@ typedef struct {
     u32 pal[8];
     double haze_z;                         /* the depth its haze is taken from */
     float light;
+    bool flip;                             /* mirrored about its hot spot: pieces on the wall on the left */
+    float far_z;                           /* pieces on a wall: what lies beyond this is another one (0: no limit) */
 } Item;
 
 #define MAX_ITEMS 768
@@ -1920,7 +1922,7 @@ static Item *add_item(u16 handle_addr, int op, int prio, int sub, bool raw, doub
     const Spr *spr = spr_get(far_rd(DGROUP, handle_addr));   /* decoded here, not on the worker threads */
     if (!spr) return NULL;
     Item *it = &items[nitems];
-    *it = (Item){ spr, NULL, op, prio, sub, nitems, raw, x, y, k, z, alpha, -1, 0, { { 0 } }, { 0 }, z, item_light };
+    *it = (Item){ spr, NULL, op, prio, sub, nitems, raw, x, y, k, z, alpha, -1, 0, { { 0 } }, { 0 }, z, item_light, false, 0 };
     make_lut(spr, op, it->lut);
     for (int m = 0; m < 8; m++) it->pal[m] = lit(hazed(gfx_palette_rgb((u8)(m | 8)), z), item_light);
     nitems++;
@@ -1935,7 +1937,7 @@ static Item *add_image(const AmigaImage *img, int prio, int sub, double x, doubl
     const AmImg *a = amimg_get(img);                         /* built here, not on the worker threads */
     if (!a) return NULL;
     Item *it = &items[nitems];
-    *it = (Item){ NULL, a, OP_OR, prio, sub, nitems, false, x, y, k, z, 1.0f, -1, clip, { { 0 } }, { 0 }, z, item_light };
+    *it = (Item){ NULL, a, OP_OR, prio, sub, nitems, false, x, y, k, z, 1.0f, -1, clip, { { 0 } }, { 0 }, z, item_light, false, 0 };
     nitems++;
     return it;
 }
@@ -2003,7 +2005,7 @@ static void draw_item(const Item *it, int b0, int b1)
     const Spr *s = it->s;
     double k = it->k;
     if (s->h * k * Q < 0.75) return;
-    double x0 = it->x - (it->raw ? 0 : s->hx * k), y0 = it->y - (it->raw ? 0 : s->hy * k);
+    double x0 = it->x - (it->raw ? 0 : (it->flip ? s->w - s->hx : s->hx) * k), y0 = it->y - (it->raw ? 0 : s->hy * k);
     int c0 = ss_col(x0), c1 = ss_col(x0 + s->w * k), r0 = ss_row(y0), r1 = ss_row(y0 + s->h * k);
     if (c0 < 0) c0 = 0;
     if (c1 > RW) c1 = RW;
@@ -2011,7 +2013,8 @@ static void draw_item(const Item *it, int b0, int b1)
     if (r1 > b1) r1 = b1;
     if (c0 >= c1 || r0 >= r1) return;
 
-    float zt = (float)it->z - Z_EPS;
+    float zt = (float)it->z - Z_EPS, zfar = it->far_z > 0 ? it->far_z : INFINITY;
+    float zwall = it->flip ? (float)it->z * 0.7f - Z_EPS : zt;   /* the wall itself comes nearer beside it */
     double inv = 1.0 / (k * Q);
     /* source pixels per output pixel: from two on, the reduced copy whose texels are about that size */
     int L = 0;
@@ -2026,9 +2029,10 @@ static void draw_item(const Item *it, int b0, int b1)
             size_t row = (size_t)r * RW;
             for (int c = c0; c < c1; c++) {
                 size_t p = row + c;
-                if (zbuf[p] < zt) continue;
+                if (zbuf[p] < (mat[p] == 2 ? zwall : zt) || zbuf[p] > zfar) continue;
                 int sx = (int)floor((c + 0.5 - x0 * Q) * inv);
-                sx = (sx < 0 ? 0 : sx >= s->w ? s->w - 1 : sx) >> L;
+                sx = sx < 0 ? 0 : sx >= s->w ? s->w - 1 : sx;
+                sx = (it->flip ? s->w - 1 - sx : sx) >> L;
                 const u8 *e = mrow + 2 * (sx < mw ? sx : mw - 1);
                 if (!e[1] || (e[1] < 255 && !dither_pass(e[1] * (1.0f / 255.0f), c, r))) continue;
                 const Lut *T = &it->lut[e[0]];
@@ -2048,10 +2052,11 @@ static void draw_item(const Item *it, int b0, int b1)
         size_t row = (size_t)r * RW;
         for (int c = c0; c < c1; c++) {
             size_t p = row + c;
-            if (zbuf[p] < zt) continue;
+            if (zbuf[p] < (mat[p] == 2 ? zwall : zt) || zbuf[p] > zfar) continue;
             int sx = (int)floor((c + 0.5 - x0 * Q) * inv);
             if (sx < 0) sx = 0;
             if (sx >= s->w) sx = s->w - 1;
+            if (it->flip) sx = s->w - 1 - sx;
             const Lut *L = &it->lut[srow[sx]];
             if (!L->touch) continue;
             if (it->base >= 0 && mat[p] == 4) continue;        /* cliff-foot pieces stay off the sky and valley */
@@ -2224,7 +2229,16 @@ static void collect_objects(void)
                 /* The original XORs them onto whatever lies below, so the grass mounds (rck*, types 0-1)
                  * straddling the shoulder edge came out half green, half black. Apply each type to one
                  * backdrop: mounds to the shoulder (green), tufts and cracks to the cliff. */
-                if (it) it->base = type < 2 ? 1 : 2;
+                if (!it) continue;
+                it->base = type < 2 ? 1 : 2;
+                /* They are drawn for a wall on the right, whose tufts and cracks begin 16 px beside the road's edge:
+                 * on the left the same way outwards, or they hang in the air in front of it, and as far back as the
+                 * wall leans at their height. */
+                it->flip = !d && !open;
+                if (it->flip) {
+                    it->x -= cliff_lean * (r->sy - y);
+                    it->far_z = (float)(r->Z * 1.1 + Z_EPS);
+                }
             }
             }
         }
