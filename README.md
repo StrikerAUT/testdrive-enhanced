@@ -35,6 +35,8 @@ New in build 10. Twelve more cars to choose from, on every course, in the PC and
 
 ![The twelve cars of Test Drive II](docs/screenshots/td2/cars.png)
 
+In front of the petrol stations of the mountain road and of Test Drive II's courses, Amiga version.
+
 | From | Cars |
 |---|---|
 | The Duel | Ferrari F40, Porsche 959 |
@@ -90,6 +92,10 @@ Also new: a crash sound, or [one of your own](#crash-sound-pc-and-amiga-version)
 XJ220 drawn anew, and a launcher with a row for each set of files.
 
 ### More pictures
+
+![The five cars of Test Drive and the Jaguar XJ220](docs/screenshots/cars-td1.png)
+
+The five cars of Test Drive and the Jaguar XJ220 at the petrol station.
 
 | | |
 |---|---|
