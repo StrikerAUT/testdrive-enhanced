@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## StrikerAUT build 9 (based on v1.2.0)
 
 - On the courses of Test Drive II the log lorry also drives our way and can be overtaken. Its back is drawn anew, as large as
   its front (`tools/make_log_truck.py`). It is the first lorry to overtake on a stage; in California it comes more often, in

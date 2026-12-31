@@ -4,7 +4,7 @@ An enhanced version of the EGA *Test Drive* (1987) by Accolade / Distinctive Sof
 SDL3. The game itself is the faithful C reimplementation from
 [test-drive-sdl3](https://github.com/kylofon/test-drive-sdl3) Parts of the Amiga release can be mixed in through the launcher. It is not an emulator - the original data is not redistributed, and you need to get it yourself.
 
-## This fork: StrikerAUT build 8
+## This fork: StrikerAUT build 9
 
 Based on [kylofon's Test Drive Enhanced](https://github.com/kylofon/testdrive-enhanced) 1.2.0. Download it from
 [this fork's releases](https://github.com/StrikerAUT/testdrive-enhanced/releases). It adds, among other things
@@ -27,7 +27,7 @@ Based on [kylofon's Test Drive Enhanced](https://github.com/kylofon/testdrive-en
 
 ### The courses of Test Drive II
 
-New since build 8 and not in a release yet. All about them is in
+New in build 9. All about them is in
 **[docs/test-drive-2-courses.md](docs/test-drive-2-courses.md)**: what they need, traffic, police and petrol stations.
 
 * Master Scenery, California, Europe and North Germany with their tunnels, bridges, sea, landscape, trees, buildings, signs,
@@ -88,7 +88,7 @@ You need the files of the original DOS *Test Drive*. They are not included.
    ├── Test Drive Enhanced.exe  <- the launcher
    ├── testdrive-enhanced.exe   <- the game
    ├── SDL3.dll
-   ├── assets\                  <- the Jaguar XJ220 and the police cars of the European Challenge
+   ├── assets\                  <- the Jaguar XJ220 and the police cars of Europe
    ├── libiconv-2.dll
    └── (the other files from the zip)
    ```
