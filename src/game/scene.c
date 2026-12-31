@@ -68,9 +68,12 @@ void reset_car_state(void)
     DSB(DS_gate_node) = 1;
 }
 
+u32 scene_car_id[10];
+
 /* 0x2013 snapshot_sim_state — §4.1 (also leaves ES = DS for the projection code) */
 void snapshot_sim_state(void)
 {
+    memcpy(scene_car_id, sim_car_id, sizeof scene_car_id);
     memmove(mp(DGROUP, DS_r_traffic_slots), mp(DGROUP, DS_oncoming_list), 0x68);
     DSW(DS_walk_ptr) = DSW(DS_road_pos);
     DSW(DS_r_road_ptr) = DSW(DS_road_pos);

@@ -16,6 +16,7 @@ void stage_init_road_ptr(void);         /* 0x1F4E */
 void wait_fire_button(void);            /* 0x1F7B */
 void reset_car_state(void);             /* 0x1F93 */
 void snapshot_sim_state(void);          /* 0x2013 */
+extern u32 sim_car_id[10], scene_car_id[10];   /* ENH: which car is in the traffic slot; the snapshot's copy */
 void project_road_main(void);           /* 0x2054 */
 void project_road_mirror(void);         /* 0x2478 */
 void draw_road_main(void);              /* 0x28C5 */

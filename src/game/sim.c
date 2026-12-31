@@ -5,6 +5,7 @@
  * dispatcher in sim_run_tick() follows them until the `iret` at 0x4673. Registers are modelled so that
  * values that cross labels (stale CH/BH, DX from sim_update_rpm, BX of the look-ahead) behave as in the
  * original. All game state is in mem[]. */
+#include <string.h>
 #include "game.h"
 #include "flow.h"
 #include "sim_amiga.h"
@@ -33,6 +34,16 @@
 #define DS_road_record        0x2B70                      /* [flag, curve, pitch, object] */
 
 typedef struct { u16 ax, bx, cx, dx, si, di, bp; } Reg;
+
+/* ENH: a number for each car of the two lists (5 oncoming, 5 same direction). A new car goes to the head of its list and
+ * the others move up a slot: by its number the renderer knows a car again. */
+u32 sim_car_id[10];
+static void car_id_new(int list)
+{
+    static u32 last;
+    memmove(&sim_car_id[list + 1], &sim_car_id[list], 4 * sizeof *sim_car_id);
+    sim_car_id[list] = ++last;
+}
 
 #define LO(w) ((u8)(w))
 #define HI(w) ((u8)((w) >> 8))
@@ -768,6 +779,7 @@ static Label sim_spawn_object(Reg *r)
         DSW(DS_oncoming_list + 2) = 0;
         DSW(DS_oncoming_list + 6) = r->dx;
         DSW(DS_oncoming_list + CAR_ART) = sim_amiga_car_art(false, r->dx / 40);   /* AMIGA vehicles */
+        car_id_new(0);
         DSB(DS_oncoming_count)++;
         return L_UNIT_NEXT;
     }
@@ -795,6 +807,7 @@ static Label sim_spawn_object(Reg *r)
         DSW(DS_samedir_list + 2) = 0;
         DSW(DS_samedir_list + 6) = r->dx;
         DSW(DS_samedir_list + CAR_ART) = sim_amiga_car_art(true, r->dx / 40);     /* AMIGA vehicles */
+        car_id_new(5);
         DSB(DS_samedir_count)++;
         DSB(DS_cop_block_idx)++;
         return L_UNIT_NEXT;
@@ -1115,6 +1128,7 @@ static Label sim_object_cleanup(Reg *r)
         r->di = DS_samedir_list;
         r->dx = (u16)(r->ax - DSW(r->di));
         if ((s16)r->dx < -0x3C - VIEW_MORE) {
+            memmove(&sim_car_id[5], &sim_car_id[6], 4 * sizeof *sim_car_id);
             r->cx = setlo(r->cx, (u8)(LO(r->cx) - 1));
             DSB(DS_samedir_count) = LO(r->cx);
             if (LO(r->cx) != 0) {

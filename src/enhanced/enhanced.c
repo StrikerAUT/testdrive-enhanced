@@ -229,6 +229,7 @@ static bool     emu_frame;                 /* an emulated 8 Hz frame elapsed thi
 
 typedef struct { u16 pos; uint64_t since; bool fade; } SlotFade;
 static SlotFade fades[10];
+static u32      car_id[10];                /* the car that fades[] and trk_car[] of the slot belong to */
 
 /* Extrapolation between simulation steps. The simulation moves the car 12.5 times a second (sim.c: the
  * 100 Hz driving ISR steps on every eighth tick), so the snapshot the renderer reads only changes that
@@ -255,17 +256,41 @@ static void track_reset(void)
     step_ns = 0;
 }
 
-/* Advance of (pos, sub) over the last step, in road units. sub counts down from 89 within a unit. */
-static void track_step(Track *k, u16 pos, s16 sub)
+/* Advance of (pos, sub) over the last step, in road units (negative: `oncoming`). sub counts down from 89 within a unit. */
+static void track_step(Track *k, u16 pos, s16 sub, bool oncoming)
 {
     if (!k->valid) {
         *k = (Track){ true, pos, sub, 0.0 };
         return;
     }
     double d = (double)(s16)(u16)(pos - k->pos) + (k->sub - sub) / 90.0;
-    k->ds = d < 0 || d > 8 ? 0.0 : d;        /* a reset or a slot reused: no extrapolation */
+    if (oncoming) d = -d;
+    if (d < 0 || d > 8) d = 0;               /* a reset: no extrapolation */
+    k->ds = oncoming ? -d : d;
     k->pos = pos;
     k->sub = sub;
+}
+
+/* The sub-unit of the car in traffic slot j, counting as the player's: an oncoming car's (slots 0..4) counts down the other
+ * way, towards the unit's near end. */
+static s16 car_sub(int j)
+{
+    s16 sub = DSS((u16)(DS_r_traffic_slots + 8 * j + 2));
+    return j < 5 ? (s16)(89 - sub) : sub;
+}
+
+/* A new car takes the first slot of its direction and the others move up: what is known of a car goes with it. */
+static void follow_cars(void)
+{
+    if (memcmp(car_id, scene_car_id, sizeof car_id) == 0) return;
+    SlotFade f[10] = { 0 };
+    Track k[10] = { 0 };
+    for (int j = 0; j < 10; j++)
+        for (int i = 0; i < 10; i++)
+            if (car_id[i] == scene_car_id[j]) { f[j] = fades[i]; k[j] = trk_car[i]; break; }
+    memcpy(fades, f, sizeof fades);
+    memcpy(trk_car, k, sizeof trk_car);
+    memcpy(car_id, scene_car_id, sizeof car_id);
 }
 
 /* How far the thing tracked by k has moved since its step, in road units. */
@@ -318,21 +343,22 @@ static void update_view(void)
     sm_carx += (tx - sm_carx) * k;
     sm_head += (th - sm_head) * k;
 
+    follow_cars();
     base_pos = DSW(DS_r_road_ptr);
     s16 sub = DSS(DS_r_subpos);
     /* a snapshot that differs from the last one is a new simulation step: note when it arrived and how far
      * everything moved over the step before it */
     if (!trk_player.valid || base_pos != trk_player.pos || sub != trk_player.sub) {
-        track_step(&trk_player, base_pos, sub);
+        track_step(&trk_player, base_pos, sub, false);
         for (int j = 0; j < 10; j++) {
             u16 si = (u16)(DS_r_traffic_slots + 8 * j);
             u16 p = DSW(si);
             if (p == 0) trk_car[j].valid = false;
-            else track_step(&trk_car[j], p, DSS((u16)(si + 2)));
+            else track_step(&trk_car[j], p, car_sub(j), j < 5);
         }
         u8 cst = DSB(DS_r_cop_state);
         if (cst == 0 || cst == 7) trk_cop.valid = false;
-        else track_step(&trk_cop, DSW(DS_r_cop_pos), DSS(DS_r_cop_sub));
+        else track_step(&trk_cop, DSW(DS_r_cop_pos), DSS(DS_r_cop_sub), false);
         step_ns = now;
     }
     step_alpha = step_ns && now > step_ns ? (double)(now - step_ns) / SIM_STEP_NS : 0.0;
@@ -2125,7 +2151,7 @@ static void car_clear(Item *it)
 static float fade_alpha(int j, u16 pos, double t, uint64_t now)
 {
     SlotFade *f = &fades[j];
-    if (f->pos == 0 || abs((s16)(u16)(pos - f->pos)) > 4) { f->since = now; f->fade = t > 25.0; }
+    if (f->pos == 0) { f->since = now; f->fade = t > 25.0; }
     f->pos = pos;
     if (!f->fade) return 1.0f;
     double a = (double)(now - f->since) / 0.35e9;
@@ -2250,7 +2276,7 @@ static void collect_objects(void)
         u16 si = (u16)(DS_r_traffic_slots + 8 * j);
         u16 pos = DSW(si);
         if (pos == 0) { fades[j].pos = 0; continue; }
-        double t = (s16)(u16)(pos - base_pos) + (subpos - DSS((u16)(si + 2))) / 90.0
+        double t = (s16)(u16)(pos - base_pos) + (subpos - car_sub(j)) / 90.0
                    + track_ahead(&trk_car[j]) - view_ahead;      /* both carried on from the last step */
         double X, Y, Z;
         if (t < 0.4 || !sample_road(t, &X, &Y, &Z)) continue;
