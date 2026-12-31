@@ -1070,6 +1070,27 @@ int td2_car_rpm(int k, bool red)
     return b ? le(b + (red ? 4 : 6)) : 30000;
 }
 
+bool td2_car_readout(int k, bool amiga_version, int at[8])
+{
+    static struct { bool read, ok; int at[8]; } cars[TD2_CARS][2];
+    if (k < 0 || k >= TD2_CARS) return false;
+    if (!cars[k][amiga_version].read) {
+        File f = amiga_version ? am_file(k, ".b") : pc_raw(k, "BIN");
+        bool ok = f.p && f.n >= 0xD8;
+        int *to = cars[k][amiga_version].at;
+        for (int i = 0; ok && i < 8; i++) {
+            if (!amiga_version) to[i] = le(f.p + 0xC3 + 2 * i);
+            else to[i] = i == 1 ? -1 : be(f.p + 0xCA + 2 * (i - (i > 1)));
+            ok = i == 0 ? to[i] < 16 : to[i] < W - 5;
+        }
+        done(&f);
+        cars[k][amiga_version].read = true;
+        cars[k][amiga_version].ok = ok;
+    }
+    if (cars[k][amiga_version].ok) memcpy(at, cars[k][amiga_version].at, sizeof cars[k][amiga_version].at);
+    return cars[k][amiga_version].ok;
+}
+
 void td2_car_marker(int k, int steer, int *x, int *y)
 {
     const u8 *b = record(k);

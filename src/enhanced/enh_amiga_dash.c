@@ -18,6 +18,7 @@
 #include <string.h>
 
 #include "../amiga/abridge.h"
+#include "../course.h"
 #include "../symbols.h"
 #include "../game/flow.h"
 #include "../td2_cars.h"
@@ -176,6 +177,40 @@ static void put_ix(const AmigaImage *s, int x, int y, bool copy)
     }
 }
 
+/* ENH: the F40's dash is dark towards the windscreen, above and beside the hood over the instruments; it takes the light
+ * blue-grey of the plastic below (colour 25). The hood's outline begins with colour 26. */
+#define F40 0                               /* td2_car_index */
+#define F40_HOOD_Y 98                       /* the first row of the bonnet, dented or not */
+static void f40_shelf(void)
+{
+    for (int y = DASH_TOP; y < DASH_TOP + 10; y++) {
+        u8 *row = ix + (y == DASH_TOP ? y + 1 : y) * 320;
+        int left = 0, right = 200;
+        while (left < 36 && row[left] != 26) left++;          /* further down it has no 26 */
+        while (right > 160 && row[right] != 26) right--;
+        for (int x = 0; x < left; x++)
+            if (row[x] >= 19 && row[x] != 25 && row[x] != 24) row[x] = 25;
+        for (int x = right + 1; right > 160 && y < DASH_TOP + 5 && x < 320; x++) row[x] = 25;
+    }
+}
+
+/* ENH: the light edge of the F40's steering wheel ends on both sides of the top, where it runs into the hood over the
+ * instruments. It is closed along the ellipse its two ends lie on, with a dark gap between it and the hood. */
+static void f40_wheel(const u16 *dp)
+{
+    /* the dash's colours from 5 rows above the edge's middle to 3 below it */
+    static const u8 ACROSS[9] = { 23, 30, 19, 19, 22, 23, 22, 30, 19 };
+    for (int x = 105 - 45; x <= 105 + 45; x++) {
+        double d = (x - 105) / 114.0;
+        int top = (int)lround(116.1 + 125.6 * (1 - sqrt(1 - d * d))) - 5;
+        for (int i = 0; i < 9; i++) {
+            u32 c = 0xFF000000u | amiga_rgb(dp[ACROSS[i]]), *p = &layer[(top + i) * 320 + x];
+            bool edge = i >= 4 && i <= 6;
+            if (edge ? abs(x - 105) <= 24 : (c & 0xFF) < (*p & 0xFF)) *p = c;      /* beside the edge it only gets darker */
+        }
+    }
+}
+
 /* the window's parts: the opaque pixels replace (or XOR) wix */
 static void put_wix(const AmigaImage *s, int x, int y, bool xor_)
 {
@@ -245,6 +280,7 @@ const u32 *amiga_dash_layer(void)
 
     /* the dash, in colour indices */
     memcpy(ix + DASH_TOP * 320, pic->index + DASH_TOP * 320, (size_t)(200 - DASH_TOP) * 320);
+    if (td2 == F40) f40_shelf();
     if (p != 2) {
         const AmigaImage *w = whl[p > 2 ? p - 1 : p];
         xor_ix(w, sx_of(w), sy_of(w), 0, 319);
@@ -309,6 +345,9 @@ const u32 *amiga_dash_layer(void)
     const AmigaImage *lid = dented && dent ? dent : hood;
     put_wix(lid, sx_of(lid), sy_of(lid), false);
     put_wix(roof, sx_of(roof), sy_of(roof), false);
+    /* ENH: on the mountain road this game's readout covers the one in the roof, except for the lower rows of the Lotus's */
+    for (int i = 11 * 320 + 1; td2 >= 0 && !course_translated() && i < 19 * 320; i++)
+        if (wix[i] >= 0 && AMIGA_ROAD_PALETTE[wix[i] & 31] == 0xEE2) wix[i] = wix[i - 1];
     put_wix(post, sx_of(post), sy_of(post), false);
     put_wix(mirr, sx_of(mirr), sy_of(mirr), false);
     /* the radar detector: the DOS game's lamps (the trap's distance, blinking with the stage clock) */
@@ -320,8 +359,14 @@ const u32 *amiga_dash_layer(void)
             put_wix(rad[l], sx_of(rad[l]), sy_of(rad[l]), true);
         }
     }
-    for (int i = 0; i < 320 * DASH_TOP; i++)
-        layer[i] = wix[i] < 0 ? 0 : 0xFF000000u | amiga_rgb(AMIGA_ROAD_PALETTE[wix[i] & 31]);
+    for (int i = 0; i < 320 * DASH_TOP; i++) {
+        u16 c = wix[i] < 0 ? 0 : AMIGA_ROAD_PALETTE[wix[i] & 31];
+        /* ENH: the road's greys have no blue, those of the dash below do: no seam across the hood over the instruments */
+        if (td2 == F40 && i >= F40_HOOD_Y * 320 && c >= 0x222 && c <= 0xCCC && c % 0x111 == 0) c++;
+        layer[i] = wix[i] < 0 ? 0 : 0xFF000000u | amiga_rgb(c);
+    }
+
+    if (td2 == F40) f40_wheel(dp);
 
     /* the steering-wheel marker (update_wheel_marker 0x247B2): +00C, +00E centre, +010 radius, +-35 degrees */
     double a = steer / 64.0;

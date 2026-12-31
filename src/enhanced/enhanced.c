@@ -3111,37 +3111,46 @@ static void block(u32 *px, int k, int x, int y, u32 c)
         for (int i = 0; i < k; i++) px[(size_t)(y * k + j) * 320 * k + x * k + i] = c;
 }
 
-static void td2_digit(u32 *px, int k, int x, int d)
+static void td2_digit(u32 *px, int k, int x, int y0, int d, u32 c)
 {
     for (int y = 0; y < 5; y++)
         for (int i = 0; i < 4; i++)
-            if (TD2_DIGITS[d][y] & (8 >> i)) block(px, k, x + 1 + i, 3 + y, 0x5555FF);
+            if (TD2_DIGITS[d][y] & (8 >> i)) block(px, k, x + 1 + i, y0 + y, c);
 }
 
+/* On the courses of Test Drive II its cars show their own readout, which is part of the roof's picture: only the digits are
+ * missing there. The Amiga version's is yellow on dark grey, for the other cars too. */
 static void draw_timer(u32 *px, int k)
 {
-    for (int y = 0; y <= 10; y++)
-        for (int x = 246; x <= 319; x++) {
-            bool frame = x >= 247 && x <= 318 && y >= 1 && y <= 9 && (x == 247 || x == 318 || y == 1 || y == 9);
-            block(px, k, x, y, frame ? 0xAA0000 : 0x000000);
-        }
-    for (int y = 0; y < 5; y++)
-        for (int x = 0; TD2_TIME[y][x]; x++)
-            if (TD2_TIME[y][x] == '#') block(px, k, 248 + x, 3 + y, 0x55FF55);
+    int at[8] = { 3, 251, 256, 263, 294, 299, 306, 311 };
+    bool td2 = course_translated(), yellow = td2 && amiga_dash_active();
+    bool own = td2 && td2_car_readout(td2_car_index(flow_car_name(DSS(DS_g_selectedCar))), yellow, at);
+    u32 digits = yellow ? 0xEEEE22 : 0x5555FF;
+    if (!own) {
+        for (int y = 0; y <= 10; y++)
+            for (int x = 246; x <= 319; x++) {
+                bool frame = x >= 247 && x <= 318 && y >= 1 && y <= 9 && (x == 247 || x == 318 || y == 1 || y == 9);
+                block(px, k, x, y, yellow ? (frame ? 0x333333 : 0x222222) : frame ? 0xAA0000 : 0x000000);
+            }
+        for (int y = 0; y < 5; y++)
+            for (int x = 0; TD2_TIME[y][x]; x++)
+                if (TD2_TIME[y][x] == '#') block(px, k, 248 + x, 3 + y, yellow ? digits : 0x55FF55);
+    }
 
     int left = (int)stage_end - (int)DSW(DS_road_pos);
     int tenths = left > 0 ? left / TD2_UNITS_PER_TENTH : 0;
     if (tenths > 999) tenths = 999;
-    td2_digit(px, k, 251, tenths / 100);
-    td2_digit(px, k, 256, tenths / 10 % 10);
-    td2_digit(px, k, 263, tenths % 10);
+    if (at[1] < 0) at[1] = at[2] - 5;
+    if (!yellow || tenths >= 100) td2_digit(px, k, at[1], at[0], tenths / 100, digits);
+    td2_digit(px, k, at[2], at[0], tenths / 10 % 10, digits);
+    td2_digit(px, k, at[3], at[0], tenths % 10, digits);
 
     int secs = DSW(DS_g_stageTime) / 12;                  /* the results screen's seconds */
     int mm = secs / 60 > 99 ? 99 : secs / 60;
-    td2_digit(px, k, 294, mm / 10);
-    td2_digit(px, k, 299, mm % 10);
-    td2_digit(px, k, 306, secs % 60 / 10);
-    td2_digit(px, k, 311, secs % 60 % 10);
+    td2_digit(px, k, at[4], at[0], mm / 10, digits);
+    td2_digit(px, k, at[5], at[0], mm % 10, digits);
+    td2_digit(px, k, at[6], at[0], secs % 60 / 10, digits);
+    td2_digit(px, k, at[7], at[0], secs % 60 % 10, digits);
 }
 
 /* Crack lines at output resolution, about half an original pixel wide. */

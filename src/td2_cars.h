@@ -24,6 +24,9 @@ bool td2_car_dent(int k, u32 *rgb);
 int  td2_car_rpm(int k, bool red);               /* where the red begins; or where its autopilot changes up */
 /* The mark on the steering wheel at a steering angle (DS_steer_angle, left is positive), on the PC's screen. */
 void td2_car_marker(int k, int steer, int *x, int *y);
+/* The readout in the car's roof: at[0] is the row of its digits, at[1..3] the places of the miles' (the first one is -1 in
+ * the Amiga version, which leaves a leading 0 out), at[4..7] of the time's; the pictures begin a pixel before the digits. */
+bool td2_car_readout(int k, bool amiga_version, int at[8]);
 /* Where the Amiga's gear knob is, from where the PC's is. */
 void td2_car_amiga_knob(int k, int *x, int *y);
 bool td2_car_digits(int k);                      /* its speedometer is a number: the Corvette ZR1 */
