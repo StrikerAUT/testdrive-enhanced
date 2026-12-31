@@ -38,7 +38,7 @@ namespace {
 
 const char* const WEBSITE = "https://kkania.com";
 const char* const SOURCE = "https://github.com/kylofon/testdrive-enhanced";
-const char* const SUPPORT = "https://buymeacoffee.com/krzysztofkania";
+const char* const SUPPORT = "https://www.youtube.com/@preretro-gamingmitreini";
 const char* const SECTION = "Game";
 
 const int ID_VERSION = wxID_HIGHEST + 1, ID_OPTIONS = wxID_HIGHEST + 2, ID_AMIGA_FEATURES = wxID_HIGHEST + 3,
@@ -970,7 +970,7 @@ void LauncherFrame::About() {
         "Author: Krzysztof Kania\n"
         "Website: <a href=\"%s\">kkania.com</a>\n"
         "Source: <a href=\"%s\">github.com/kylofon/testdrive-enhanced</a>\n"
-        "Support: <a href=\"%s\">buymeacoffee.com/krzysztofkania</a>",
+        "Support, please like and subscribe: <a href=\"%s\">PreRetro - Gaming mit Reini und Chrisi</a>",
         blurb, WEBSITE, SOURCE, SUPPORT);
     wxIcon icon;
     icon.CopyFromBitmap(AppBitmap(FromDIP(32)));
@@ -999,7 +999,7 @@ void LauncherFrame::About() {
     text->Add(new wxStaticText(&dialog, wxID_ANY, "Author: Krzysztof Kania"));
     AddLink(&dialog, text, "Website:", "kkania.com", WEBSITE);
     AddLink(&dialog, text, "Source:", "github.com/kylofon/testdrive-enhanced", SOURCE);
-    AddLink(&dialog, text, "Support:", "buymeacoffee.com/krzysztofkania", SUPPORT);
+    AddLink(&dialog, text, "Support, please like and subscribe:", "PreRetro - Gaming mit Reini und Chrisi", SUPPORT);
     body->Add(text, 1, wxTOP | wxRIGHT | wxBOTTOM, dialog.FromDIP(12));
 
     auto* all = new wxBoxSizer(wxVERTICAL);
