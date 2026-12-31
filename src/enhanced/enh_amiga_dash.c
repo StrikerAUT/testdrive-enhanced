@@ -211,6 +211,69 @@ static void f40_wheel(const u16 *dp)
     }
 }
 
+/* ENH: the edge of the dash towards the windscreen, {x, row} from left to right with straight lines between them. The
+ * pictures `hood` and `hdcr` hold it together with the bonnet, the wipers and the dark gap before them, which are seen
+ * through the glass. The last point holds to the right edge; row 117: the dash's own picture. */
+#define EDGE_PTS 20
+typedef struct { s16 x, row; } EdgePt;
+static const EdgePt EDGE[][EDGE_PTS] = {
+    /* 0 Countach */
+    { { 0, 112 }, { 15, 111 }, { 90, 111 }, { 100, 108 }, { 110, 106 }, { 122, 105 }, { 142, 105 }, { 154, 106 }, { 162, 108 },
+      { 172, 110 }, { 180, 111 }, { 240, 111 }, { 242, 112 }, { 280, 112 }, { 298, 113 }, { 304, 114 }, { 308, 115 }, { 312, 116 } },
+    /* 1 Lotus */
+    { { 0, 113 }, { 18, 112 }, { 34, 111 }, { 206, 111 }, { 210, 112 }, { 232, 112 }, { 236, 113 }, { 250, 113 }, { 254, 114 },
+      { 262, 114 }, { 266, 115 }, { 298, 115 }, { 302, 116 } },
+    /* 2 Porsche, 959, RUF: flat, behind the wipers */
+    { { 0, 116 } },
+    /* 3 Testarossa */
+    { { 0, 116 }, { 34, 116 }, { 38, 114 }, { 44, 112 }, { 52, 111 }, { 194, 111 }, { 200, 112 }, { 204, 113 }, { 210, 116 } },
+    /* 4 Corvette */
+    { { 0, 113 }, { 16, 112 }, { 34, 111 }, { 54, 110 }, { 79, 110 }, { 80, 109 }, { 86, 107 }, { 96, 106 }, { 102, 105 }, { 106, 104 },
+      { 114, 102 }, { 140, 102 }, { 148, 104 }, { 158, 106 }, { 166, 108 }, { 183, 108 }, { 184, 107 } },
+    /* 5 XJ220 */
+    { { 0, 110 } },
+    /* 6 Ferrari F40 */
+    { { 0, 117 }, { 36, 117 }, { 38, 115 }, { 46, 112 }, { 54, 110 }, { 62, 109 }, { 72, 108 }, { 140, 108 }, { 150, 109 },
+      { 158, 110 }, { 166, 112 }, { 172, 114 }, { 178, 117 } },
+    /* 7 Corvette ZR-1 */
+    { { 0, 114 }, { 4, 113 }, { 10, 112 }, { 14, 111 }, { 24, 110 }, { 28, 109 }, { 40, 108 }, { 50, 107 } },
+    /* 8 Camaro */
+    { { 0, 114 } },
+    /* 9 Dodge Charger Daytona */
+    { { 0, 116 } },
+    /* 10 Pontiac GTO */
+    { { 0, 116 }, { 92, 116 }, { 100, 113 }, { 110, 111 }, { 142, 111 }, { 152, 113 }, { 162, 115 }, { 168, 116 } },
+    /* 11 Shelby GT500 */
+    { { 0, 117 }, { 96, 116 }, { 104, 114 }, { 114, 113 }, { 124, 112 }, { 150, 112 }, { 160, 113 }, { 170, 115 }, { 178, 117 } },
+    /* 12 Corvette Stingray */
+    { { 0, 116 }, { 38, 115 }, { 48, 114 }, { 56, 113 }, { 66, 112 }, { 78, 111 }, { 96, 110 }, { 160, 110 }, { 174, 111 },
+      { 186, 112 }, { 194, 113 }, { 204, 114 }, { 212, 115 }, { 220, 116 } },
+};
+/* which of them each car has: the six of Test Drive, then those of Test Drive II in the order of td2_cars.c */
+static const u8 EDGE_OF[6 + TD2_CARS] = { 0, 1, 2, 3, 4, 5, 6, 2, 7, 3, 0, 1, 2, 8, 9, 10, 11, 12 };
+
+static int dash_edge(int car, int x)
+{
+    const EdgePt *p = EDGE[car >= 0 && car < 6 + TD2_CARS ? EDGE_OF[car] : 0];
+    int i = 0;
+    while (i < EDGE_PTS - 1 && p[i + 1].x && x >= p[i + 1].x) i++;
+    if (i == EDGE_PTS - 1 || !p[i + 1].x) return p[i].row;
+    return p[i].row + (int)lround((double)(p[i + 1].row - p[i].row) * (x - p[i].x) / (p[i + 1].x - p[i].x));
+}
+
+/* roof, post and mirror frame at this place */
+static bool part_at(const AmigaImage *s, int x, int y)
+{
+    if (!s) return false;
+    int i = x - (s->x & ~15), j = y - s->y;
+    return i >= 0 && i < s->w && j >= 0 && j < s->h && s->idx[j * s->w + i];
+}
+
+bool amiga_dash_covers(int car, int x, int y)
+{
+    return y >= dash_edge(car, x) || part_at(roof, x, y) || part_at(post, x, y) || part_at(mirr, x, y);
+}
+
 /* the window's parts: the opaque pixels replace (or XOR) wix */
 static void put_wix(const AmigaImage *s, int x, int y, bool xor_)
 {

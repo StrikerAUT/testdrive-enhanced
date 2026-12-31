@@ -3181,9 +3181,19 @@ static void draw_timer(u32 *px, int k)
     td2_digit(px, k, at[7], at[0], secs % 60 % 10, digits);
 }
 
-/* Crack lines at output resolution, about half an original pixel wide. */
+static int hood_car(void);
+
+/* Crack lines at output resolution, about half an original pixel wide, on the windscreen only: they end at the mirror
+ * and, with the AMIGA dashboards, at the Amiga's cockpit, which it draws over them (0x1FBD8). */
 static void draw_cracks(u32 *px, int k)
 {
+    static u8 off[320 * 200];                             /* 1 = not the windscreen */
+    if (!ncracks) return;
+    memcpy(off, cover, sizeof off);
+    for (int i = 320; i < 320 * 199; i++) off[i] |= cover[i - 320] & cover[i + 320];    /* the XJ220's gap in the mirror */
+    if (amiga_dash_active())
+        for (int y = WIN_Y0, car = hood_car(); y < WIN_Y1; y++)
+            for (int x = 0; x < 320; x++) off[y * 320 + x] |= amiga_dash_covers(car, x, y);
     u32 c = gfx_palette_rgb(15);
     int w = k / 2 > 1 ? k / 2 : 1, ow = 320 * k;
     for (int i = 0; i < ncracks; i++) {
@@ -3194,7 +3204,7 @@ static void draw_cracks(u32 *px, int k)
             for (int j = 0; j < w; j++)
                 for (int m = 0; m < w; m++) {
                     int x = x0 + m - w / 2, y = y0 + j - w / 2;
-                    if (x < 0 || x >= ow || y < WIN_Y0 * k || y >= WIN_Y1 * k || cover[(y / k) * 320 + x / k]) continue;
+                    if (x < 0 || x >= ow || y < WIN_Y0 * k || y >= WIN_Y1 * k || off[(y / k) * 320 + x / k]) continue;
                     px[(size_t)y * ow + x] = c;
                 }
             if (x0 == x1 && y0 == y1) break;

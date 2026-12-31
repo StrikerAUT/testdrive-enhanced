@@ -11,6 +11,9 @@ bool amiga_dash_active(void);
 void amiga_dash_dent(bool on);
 /* The cockpit over rows 0..199, ARGB (alpha 0 = the road view shows), recomposed from the game's state. */
 const u32 *amiga_dash_layer(void);
+/* The windscreen of car `car` (numbered as for hood_make) ends here: the roof, the post, the mirror with its holder or
+ * the dash is in front of the glass at (x, y). The bonnet and the wipers are behind it. After amiga_dash_layer(). */
+bool amiga_dash_covers(int car, int x, int y);
 
 /* For the ending (enh_amiga_ending.c), while active: the palette of the dash and the parts drawn over the window
  * (hood, roof, post, mirror frame, in drawing order; NULL if the car has none). */
