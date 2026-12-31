@@ -1,7 +1,7 @@
 # The courses of Test Drive II
 
 Besides its own mountain road the game drives the four sceneries of *Test Drive II: The Duel*, on its own road engine and
-with its own cockpits. They are chosen after the title sequence. Nothing of Test Drive II is included: the roads and
+with its own cars or, if their files are there, [those of Test Drive II](../README.md#the-cars-of-test-drive-ii). They are chosen after the title sequence. Nothing of Test Drive II is included: the roads and
 pictures are read from your own copy of the game.
 
 ![Choice of courses](screenshots/td2/courses-menu.png)
@@ -21,8 +21,8 @@ the road: about half of them on level 1, nearly all on level 12. The mountain ro
 
 | What | Where | Launcher | Option | Gives |
 |---|---|---|---|---|
-| All files of the PC version | `Game TD2` | TD2 PC files | `--td2-dir` | The roads (required) and the EGA cars |
-| Images of the Amiga disks The Duel, California Challenge and European Challenge (`.adf`, not zipped) | `Game TD2 ADF` | TD2 Amiga ADF disks | `--td2-disks` | Trees, buildings, horizons, Amiga cars, petrol station, ending, crash sound |
+| All files of the PC version | `Game TD2` | TD2 PC files | `--td2-dir` | The roads (required), the EGA traffic and the cars to drive |
+| Images of the Amiga disks The Duel, California Challenge and European Challenge (`.adf`, not zipped) | `Game TD2 ADF` | TD2 Amiga ADF disks | `--td2-disks` | Trees, buildings, horizons, Amiga traffic, petrol station, ending, crash sound |
 | Or the unpacked WHDLoad version | any folder, or `Game TD2\Amiga` | TD2 Amiga WHDLoad folder | `--td2-whdload` | The same, and the scenery of North Germany, which is on none of the disks |
 
 The folders are beside the program. The launcher says which courses it found and what is missing. Without the Amiga files

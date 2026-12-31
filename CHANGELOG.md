@@ -1,5 +1,28 @@
 # Changelog
 
+## StrikerAUT build 10 (based on v1.2.0)
+
+- The twelve cars of Test Drive II to drive, on every course, in the PC and the Amiga version: Ferrari F40, Porsche 959, Corvette
+  ZR-1, Ferrari Testarossa, Lamborghini Countach, Lotus Esprit Turbo, RUF Twin Turbo, Chevrolet Camaro, Dodge Charger Daytona,
+  Pontiac GTO, Shelby GT500 and Corvette Stingray. They follow the game's own cars and the Jaguar XJ220 in the showroom.
+- They are read from your own copy of Test Drive II, none of their files are included: the PC version's from `Game TD2`, for the
+  Amiga version those of its disks or of the WHDLoad version as well. A car whose files are missing is not offered.
+- Each has its cockpit with gauges, steering wheel and gear stick, its showroom with data sheet and animation, and its pictures
+  for the petrol station, the ending, the name entry and the high-score tables, in the 16 colours of the EGA or in the Amiga's.
+- They drive by Test Drive II's data and rules: gears, torque and grip of its PC version, in both versions. About three seconds
+  above the red line, or going far beyond it, blows the engine.
+- With the Amiga engine sound each has the engine and turbo samples of Test Drive II.
+- Their bonnet is dented in a crash as in Test Drive II. The strip of bonnet while driving is in the car's colour; the PC
+  version of Test Drive II shows none, there it is drawn for this game.
+- The passing lanes on the courses of Test Drive II are a whole lane wide, as on the mountain road. Trees do not reach over them,
+  and the sea keeps away from them.
+- The tunnels are higher: the lorry with logs fits through.
+- The mountain round a tunnel is closed: behind its exit the sky was seen under the rock in the distance.
+- The change from the drive to the petrol station shows the last picture of the drive. The PC version showed the original's
+  picture of the mountain road below it, also on the courses of Test Drive II, the Amiga version the start of the stage.
+- The Amiga's petrol station behind the Jaguar XJ220 has no more streaks beside and below the car, and its second pump is whole.
+- The launcher's About box and file properties name Reinhold Schertler, and the box links to this fork.
+
 ## StrikerAUT build 9 (based on v1.2.0)
 
 - On the courses of Test Drive II the log lorry also drives our way and can be overtaken. Its back is drawn anew, as large as

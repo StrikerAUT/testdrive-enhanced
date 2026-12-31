@@ -4,7 +4,7 @@ An enhanced version of the EGA *Test Drive* (1987) by Accolade / Distinctive Sof
 SDL3. The game itself is the faithful C reimplementation from
 [test-drive-sdl3](https://github.com/kylofon/test-drive-sdl3) Parts of the Amiga release can be mixed in through the launcher. It is not an emulator - the original data is not redistributed, and you need to get it yourself.
 
-## This fork: StrikerAUT build 9
+## This fork: StrikerAUT build 10
 
 **Newly created by StrikerAUT.** Like it? Please like and subscribe:
 [PreRetro - Gaming mit Reini und Chrisi](https://www.youtube.com/@preretro-gamingmitreini) on YouTube.
@@ -20,6 +20,7 @@ Based on [kylofon's Test Drive Enhanced](https://github.com/kylofon/testdrive-en
 * The Amiga's high-score table and name entry, with the back of your car, and buttons to reset the high scores of each course.
 * A Corvette that revs up to 8200 rpm, pulls harder in fourth gear and skids a little sooner.
 * A sixth car to drive, the Jaguar XJ220, in the PC and the Amiga version (its files are in `assets/xj220` beside the program).
+* The twelve cars of Test Drive II to drive, if you have that game: see [below](#the-cars-of-test-drive-ii).
 * The four sceneries of Test Drive II to drive, if you have that game: see [below](#the-courses-of-test-drive-ii).
 * A strip of the bonnet in view while driving, in the shape and colour of each car.
 * The Amiga's insects on the windscreen at high speed, and graffiti on the rock face:
@@ -28,9 +29,44 @@ Based on [kylofon's Test Drive Enhanced](https://github.com/kylofon/testdrive-en
 * A dented bonnet in the car's colour after a crash, and a fall down the hillside before the windscreen breaks.
 * The Amiga's ending, and an Amiga projection you can drive with.
 
+### The cars of Test Drive II
+
+New in build 10. Twelve more cars to choose from, on every course, in the PC and the Amiga version:
+
+![The twelve cars of Test Drive II](docs/screenshots/td2/cars.png)
+
+| From | Cars |
+|---|---|
+| The Duel | Ferrari F40, Porsche 959 |
+| The Supercars | Chevrolet Corvette ZR-1, Ferrari Testarossa, Lamborghini Countach, Lotus Esprit Turbo, RUF Twin Turbo |
+| The Muscle Cars | Chevrolet Camaro, Dodge Charger Daytona, Pontiac GTO, Shelby GT500, Corvette Stingray |
+
+* Each has its own cockpit with working gauges and gear stick, showroom with data sheet and animation, bonnet that is dented
+  in a crash, and pictures for the petrol station, the name entry and the high-score table.
+* They drive by Test Drive II's own data: gears, torque, grip and red line. Whoever stays above the red line for about three
+  seconds, or goes far beyond it, blows the engine.
+* With the Amiga engine sound each has its own samples from Test Drive II.
+* The PC version shows the pictures of the PC version in the 16 colours of the EGA, the Amiga version those of the Amiga.
+* The Testarossa, the Countach, the Lotus and the Corvette of Test Drive itself stay: Test Drive II's look and drive differently.
+
+| | |
+|---|---|
+| ![RUF, Amiga](docs/screenshots/td2/car-ruf-amiga.png) The RUF in California, Amiga version | ![Pontiac GTO, Amiga](docs/screenshots/td2/car-goat-amiga.png) The Pontiac GTO in the Netherlands |
+| ![Ferrari F40, PC](docs/screenshots/td2/car-f40-pc.png) The Ferrari F40 in the PC version | ![Countach in the showroom](docs/screenshots/td2/car-countach-showroom.png) The Countach in the showroom |
+
+**What they need:** none of their files are included, they are read from your own copy of Test Drive II. A car whose files
+are missing is not offered.
+
+* PC version: all files of Test Drive II for the PC in `Game TD2`. For each car these are `.BIN`, `.SS`, `DASH.PES`, `ST.PES`
+  and `REAR.PES`, for the F40 for example `F40.BIN`, `F40.SS`, `F40DASH.PES`, `F40ST.PES` and `F40REAR.PES`.
+* Amiga version: the same PC files, and the cars of the Amiga version as well. The disk The Duel (`.adf`) has the F40 and the 959;
+  the other ten are on the two car disks. The WHDLoad version with all data disks has all twelve.
+* If the Camaro shows the Countach's cockpit in the PC version, your `CAMADASH.PES` is a copy of `COUNDASH.PES`, as in many
+  copies of the game. It needs the right file.
+
 ### The courses of Test Drive II
 
-New in build 9. All about them is in
+Since build 9. All about them is in
 **[docs/test-drive-2-courses.md](docs/test-drive-2-courses.md)**: what they need, traffic, police and petrol stations.
 
 * Master Scenery, California, Europe and North Germany with their tunnels, bridges, sea, landscape, trees, buildings, signs,
@@ -85,9 +121,9 @@ You need the files of the original DOS *Test Drive*. They are not included.
    Test Drive\
    ├── Game\                    <- your original game files (TDEGA.EXE, CARS.TXT, SCORES, ...)
    ├── Game Amiga\              <- optional: the Amiga disk image (.adf), for the Amiga features
-   ├── Game TD2\                <- optional: all files of Test Drive II (PC), for its courses and EGA cars
-   │   └── Amiga\            <- optional: the folders "scen", "pics" and "cars" of its Amiga version (WHDLoad), for trees, buildings, horizons and the ending
-   ├── Game TD2 ADF\            <- or for the same: the disk images (.adf) of its Amiga version, without North Germany's scenery
+   ├── Game TD2\                <- optional: all files of Test Drive II (PC), for its cars, courses and EGA traffic
+   │   └── Amiga\            <- optional: the folders "scen", "pics" and "cars" of its Amiga version (WHDLoad), for its cars, trees, buildings, horizons and the ending
+   ├── Game TD2 ADF\            <- or for the same: the disk images (.adf) of its Amiga version, without North Germany's scenery; cars see above
    ├── Test Drive Enhanced.exe  <- the launcher
    ├── testdrive-enhanced.exe   <- the game
    ├── SDL3.dll
@@ -150,8 +186,8 @@ Or `make run GAME_DIR=Game SCALE=3`.
 | `--keys NAME=CODE,...` | Key bindings while driving (the launcher's Game settings > Key bindings; names in `src/keybind.c`) |
 | `--amiga LIST` | Amiga features: `all`, or any of `intro,menu,dashboards,music,engine,projection,sky,cliffs,traffic,vehicles,cops,wide-roads,signs` |
 | `--amiga-disk PATH` | The Amiga disk: the `.adf`, a folder holding it, or a folder with its files (default `Game Amiga`) |
-| `--td2-dir DIR` | Folder with the files of Test Drive II, for its courses (default: `Game TD2` beside the program) |
-| `--td2-disks DIR` | Folder with the disk images (`.adf`) of Test Drive II for the Amiga, for the scenery of its courses (default: `Game TD2 ADF` beside the program) |
+| `--td2-dir DIR` | Folder with the files of Test Drive II, for its cars and courses (default: `Game TD2` beside the program) |
+| `--td2-disks DIR` | Folder with the disk images (`.adf`) of Test Drive II for the Amiga, for its cars and the scenery of its courses (default: `Game TD2 ADF` beside the program) |
 | `--td2-level N` | Level of the Test Drive II courses at the start, 1 (default) to 12: how much traffic there is. Left and Right change it in the choice of courses |
 | `--td2-whdload DIR` | Folder of its WHDLoad version, for the same; only this one has the scenery of North Germany |
 | `--crash-sound FILE` | A sound of your own for the crash, `.wav` or (on Windows) `.mp3`; without it the game's own |
@@ -201,7 +237,7 @@ features** and the **Key bindings**. See [`launcher/README.md`](launcher/README.
 * **Speedometer:** the needle follows the car past 160 mph. The original stops it at 160, although the
   Countach and Testarossa reach about 172 and 175 mph and their dials go to 200.
 * **Timing:** the gear-shift panel close delay and the windscreen crash animation keep the original 8 fps timing.
-  The driving model is unchanged, except for the Corvette's engine and grip and the added Jaguar XJ220 (see the changelog). For example, the brake does nothing while the tyres are skidding, as in the original.
+  The driving model is unchanged, except for the Corvette's engine and grip and the added cars, the Jaguar XJ220 and those of Test Drive II (see the changelog). For example, the brake does nothing while the tyres are skidding, as in the original.
 * **Removed:** copy protection, the TD.EXE launcher password, and Hercules / CGA modes.
 * **Missing SCORES:** starts with an empty table instead of exiting.
 * **Extended-ASCII keys:** ignored instead of crashing.
@@ -241,7 +277,7 @@ Do you enjoy this version? Then please like the videos and subscribe to the YouT
 **[PreRetro - Gaming mit Reini und Chrisi](https://www.youtube.com/@preretro-gamingmitreini)**. It costs nothing and
 means a lot!
 
-Everything new in the StrikerAUT builds (the courses of Test Drive II, the police of six countries, the Jaguar XJ220,
+Everything new in the StrikerAUT builds (the cars and the courses of Test Drive II, the police of six countries, the Jaguar XJ220,
 the new traffic and many fixes) comes from StrikerAUT: the ideas, the direction and the test drives, made with the help
 of Claude Code. The basis is Test Drive Enhanced 1.2.0 by kylofon.
 
