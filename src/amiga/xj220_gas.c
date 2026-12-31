@@ -69,6 +69,15 @@ static u8 *write_ilbm(const u8 *ix, const u16 *pal, const u16 *pal2, int split, 
 #define ICE_X   266                                    /* the letters on the wall */
 #define ROOF_Y  109                                    /* the highest of the cars' roofs */
 #define PUMPS   123                                    /* from the one to the other */
+#define SIGN_X  89                                     /* on the first pump, with chequers: each picture has its own red */
+#define SIGN_Y  108
+#define SIGN_W  16
+#define SIGN_H  22
+#define SAME_RED 40
+#define I_X     267                                    /* the first letter of ICE, whole only behind the Porsche */
+#define I_W     8
+#define I_Y     108
+#define I_END   125
 
 static bool beside(const u16 *col, int y0, int y1, u16 c)
 {
@@ -115,6 +124,38 @@ static void station_only(u16 *col, bool *sure, int split)
         }
 }
 
+/* Most cars of Test Drive II are higher than the disk's: their roofs reach over the split, where the other palette
+ * is. The colours that neither the station nor its sign has there become those the roof would miss most; each other
+ * pixel has the nearest one. */
+static void roof(u8 *ix, const AmigaPicture *car, u16 *pal, int split)
+{
+    static const char *const SIGNS[4] = { "don ", "john", "kevn", "tony" };
+    bool use[32] = { false };
+    int count[32] = { 0 };
+    for (int k = 0; k < split * W; k++) {
+        use[ix[k] & 31] = true;
+        count[car->index[k] & 31]++;
+    }
+    for (int i = 0; i < 4; i++) {
+        const AmigaImage *sign = amiga_image("pics/gas.shp", SIGNS[i], NULL);
+        if (!sign) return;
+        for (int k = 0; k < sign->w * sign->h; k++) use[sign->idx[k] & 31] = true;
+    }
+    for (int f = 1; f < 32; f++) {
+        int worst = 0, most = 0;
+        if (use[f]) continue;
+        for (int c = 1; c < 32; c++) {
+            int miss = count[c] ? count[c] * distance(car->palette[c], pal[nearest(car->palette[c], pal, use)]) : 0;
+            if (miss > most) { most = miss; worst = c; }
+        }
+        if (!worst) break;
+        pal[f] = car->palette[worst];
+        use[f] = true;
+    }
+    for (int k = 0; k < split * W; k++)
+        if (car->index[k]) ix[k] = (u8)nearest(car->palette[car->index[k] & 31], pal, use);
+}
+
 u8 *xj220_gas_picture(const char *name, u32 *size)
 {
     char own[48];
@@ -149,6 +190,18 @@ u8 *xj220_gas_picture(const char *name, u32 *size)
     for (int k = (split - 1) * W; k < split * W; k++) {   /* the row above has the other palette and no car */
         col[k] = pic[0]->palette[pic[0]->index[k]];
         sure[k] = true;
+    }
+    for (int k = split * W; k < (SIGN_Y + SIGN_H) * W; k++) {
+        int x = k % W, y = k / W;
+        const AmigaPicture *porsche = amiga_picture(CARS[1]);
+        if (x >= SIGN_X && x < SIGN_X + SIGN_W && y >= SIGN_Y && y < SIGN_Y + SIGN_H) {
+            int votes = 0;
+            for (int j = 0; j < n; j++) votes += distance(pic[j]->palette2[pic[j]->index[k]], col[k]) <= SAME_RED;
+            sure[k] |= votes >= 3;
+        } else if (x >= I_X && x < I_X + I_W && y >= I_Y && y < I_END && porsche && porsche->w == W && porsche->h == H) {
+            col[k] = porsche->palette2[porsche->index[k]];
+            sure[k] = true;
+        }
     }
     if (split < KERB_Y) station_only(col, sure, split);
     for (int y = split; y < H; y++)
@@ -200,7 +253,10 @@ u8 *xj220_gas_picture(const char *name, u32 *size)
     }
     for (int k = split * W; k < W * H; k++)
         ix[k] = car->index[k] ? to[car->index[k]] : use[ix[k]] ? ix[k] : (u8)nearest(pic[0]->palette2[ix[k]], pal2, taken);
-    u8 *f = write_ilbm(ix, pic[0]->palette, pal2, split, size);
+    u16 pal[32];
+    memcpy(pal, pic[0]->palette, sizeof pal);
+    roof(ix, car, pal, split);
+    u8 *f = write_ilbm(ix, pal, pal2, split, size);
     free(ix);
     return f;
 }

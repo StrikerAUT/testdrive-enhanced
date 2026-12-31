@@ -660,7 +660,7 @@ static u8 *make_sb(int k, size_t *size)
     Pic m = pc_pic(f, "carM"), s = pc_pic(f, "carS");
     put_free(gas, s, 160 - s.hx, 80 - s.hy + GAS_PC_Y, OR);
     put_free(cv, m, 160 - m.hx, 80 - m.hy + GAS_PC_Y, AND);
-    for (int i = 0; i < W * H; i++) cv[i] = cv[i] ? 15 : 0;
+    for (int i = 0; i < W * H; i++) cv[i] = cv[i] && !gas[i] ? 15 : 0;     /* the Shelby's lacks the stripe on the bonnet */
     add_pic(&a, "gcar", game_colours(cut(gas, 0, GAS_PC_Y, W, SHOW_H, 8)));
     add_pic(&a, "gmsk", cut(cv, 0, GAS_PC_Y, W, SHOW_H, 8));
     done(&f);
