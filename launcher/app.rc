@@ -25,7 +25,7 @@ BEGIN
       VALUE "ProductName", "Test Drive Enhanced"
       VALUE "FileVersion", APP_VERSION_TEXT
       VALUE "ProductVersion", APP_VERSION_TEXT
-      VALUE "CompanyName", "Krzysztof Kania"
+      VALUE "CompanyName", "Reinhold Schertler"
       VALUE "InternalName", "Test Drive Enhanced"
       VALUE "OriginalFilename", "Test Drive Enhanced.exe"
     END

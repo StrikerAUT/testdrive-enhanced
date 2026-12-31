@@ -8,7 +8,7 @@ class LauncherApp : public wxApp {
 public:
     bool OnInit() override {
         SetAppName("Test Drive Enhanced");
-        SetVendorName("Krzysztof Kania");
+        SetVendorName("Reinhold Schertler");
         if (!wxApp::OnInit()) return false;
         auto* frame = new LauncherFrame;
         SetTopWindow(frame);

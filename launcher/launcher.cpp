@@ -36,8 +36,8 @@ const char* const APP_TITLE = "Test Drive Enhanced";
 
 namespace {
 
-const char* const WEBSITE = "https://kkania.com";
-const char* const SOURCE = "https://github.com/kylofon/testdrive-enhanced";
+const char* const WEBSITE = "https://github.com/StrikerAUT";
+const char* const SOURCE = "https://github.com/StrikerAUT/testdrive-enhanced";
 const char* const SUPPORT = "https://www.youtube.com/@preretro-gamingmitreini";
 const char* const SECTION = "Game";
 
@@ -967,9 +967,9 @@ void LauncherFrame::About() {
     // The Windows task dialog.
     const wxString content = wxString::Format(
         "%s\n\n"
-        "Author: Krzysztof Kania\n"
-        "Website: <a href=\"%s\">kkania.com</a>\n"
-        "Source: <a href=\"%s\">github.com/kylofon/testdrive-enhanced</a>\n"
+        "Author: Reinhold Schertler\n"
+        "Website: <a href=\"%s\">github.com/StrikerAUT</a>\n"
+        "Source: <a href=\"%s\">github.com/StrikerAUT/testdrive-enhanced</a>\n"
         "Support, please like and subscribe: <a href=\"%s\">PreRetro - Gaming mit Reini und Chrisi</a>",
         blurb, WEBSITE, SOURCE, SUPPORT);
     wxIcon icon;
@@ -996,9 +996,9 @@ void LauncherFrame::About() {
     headingText->SetFont(dialog.GetFont().Bold().Scaled(1.3f));
     text->Add(headingText, 0, wxBOTTOM, dialog.FromDIP(8));
     text->Add(new wxStaticText(&dialog, wxID_ANY, blurb), 0, wxBOTTOM, dialog.FromDIP(12));
-    text->Add(new wxStaticText(&dialog, wxID_ANY, "Author: Krzysztof Kania"));
-    AddLink(&dialog, text, "Website:", "kkania.com", WEBSITE);
-    AddLink(&dialog, text, "Source:", "github.com/kylofon/testdrive-enhanced", SOURCE);
+    text->Add(new wxStaticText(&dialog, wxID_ANY, "Author: Reinhold Schertler"));
+    AddLink(&dialog, text, "Website:", "github.com/StrikerAUT", WEBSITE);
+    AddLink(&dialog, text, "Source:", "github.com/StrikerAUT/testdrive-enhanced", SOURCE);
     AddLink(&dialog, text, "Support, please like and subscribe:", "PreRetro - Gaming mit Reini und Chrisi", SUPPORT);
     body->Add(text, 1, wxTOP | wxRIGHT | wxBOTTOM, dialog.FromDIP(12));
 
