@@ -27,7 +27,7 @@ Based on [kylofon's Test Drive Enhanced](https://github.com/kylofon/testdrive-en
 
 ### The courses of Test Drive II
 
-New since build 8, on this branch and not in a release yet. All about them is in
+New since build 8 and not in a release yet. All about them is in
 **[docs/test-drive-2-courses.md](docs/test-drive-2-courses.md)**: what they need, traffic, police and petrol stations.
 
 * Master Scenery, California, Europe and North Germany with their tunnels, bridges, sea, landscape, trees, buildings, signs,
