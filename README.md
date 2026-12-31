@@ -6,6 +6,9 @@ SDL3. The game itself is the faithful C reimplementation from
 
 ## This fork: StrikerAUT build 9
 
+**Newly created by StrikerAUT.** Like it? Please like and subscribe:
+[PreRetro - Gaming mit Reini und Chrisi](https://www.youtube.com/@preretro-gamingmitreini) on YouTube.
+
 Based on [kylofon's Test Drive Enhanced](https://github.com/kylofon/testdrive-enhanced) 1.2.0. Download it from
 [this fork's releases](https://github.com/StrikerAUT/testdrive-enhanced/releases). It adds, among other things
 (everything is in [CHANGELOG.md](CHANGELOG.md)):
@@ -234,7 +237,13 @@ are in `licenses/amiga-topaz/`.
 
 ## Support
 
-https://buymeacoffee.com/krzysztofkania
+Do you enjoy this version? Then please like the videos and subscribe to the YouTube channel
+**[PreRetro - Gaming mit Reini und Chrisi](https://www.youtube.com/@preretro-gamingmitreini)**. It costs nothing and
+means a lot!
+
+Everything new in the StrikerAUT builds (the courses of Test Drive II, the police of six countries, the Jaguar XJ220,
+the new traffic and many fixes) comes from StrikerAUT: the ideas, the direction and the test drives, made with the help
+of Claude Code. The basis is Test Drive Enhanced 1.2.0 by kylofon.
 
 ### Tyre sounds
 
