@@ -360,21 +360,23 @@ static void make_banner(const u32 *pal)
 }
 
 /* The station of the second largest size: the largest lacks its right end. Its wall goes on to the right, up to the door,
- * which only the next smaller picture has. */
+ * which only the next smaller picture has. ENH: there the picture ends at the door's edge; behind it comes some more wall,
+ * and the roof stands out beyond the wall. */
 static void make_station(File f, const u32 *pal)
 {
     AmigaImage a, b, *im = &extra[X_STATION - X_STATION];
     if (!picture(f, "gst3", pal, -1, &a)) return;
     if (picture(f, "gst2", pal, -1, &b)) {
+        enum { WALL = 14, EAVES = 7, ROOF = 11 };          /* columns behind the door, of the roof alone; the roof's rows */
         const double by = (double)a.hy / b.hy;
-        int w = (int)(b.w * by), from = a.w - 1;
+        int house = (int)(b.w * by) + WALL, w = house + EAVES, from = a.w - 1;
         if (w > a.w && blank(im, w, a.h)) {
             for (int y = 0; y < a.h; y++)
                 for (int x = 0; x < w; x++) {
                     int bx = (int)((x + 0.5) / by), v = (int)((y + 0.5 - a.hy) / by + b.hy);
                     u32 c = a.px[y * a.w + (x < from ? x : from)];
                     if (bx >= 88 && bx < b.w && v >= 14 && v < b.h && y < a.h - 2 && x >= from) c = b.px[v * b.w + bx];
-                    im->px[y * w + x] = c;
+                    im->px[y * w + x] = x < house || y < ROOF ? c : 0;
                 }
             im->hx = a.hx;
             im->hy = a.hy;
