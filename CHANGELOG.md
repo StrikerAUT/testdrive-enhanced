@@ -14,6 +14,8 @@
 - With the Amiga engine sound each has the engine and turbo samples of Test Drive II.
 - Their bonnet is dented in a crash as in Test Drive II. The strip of bonnet while driving is in the car's colour; the PC
   version of Test Drive II shows none, there it is drawn for this game.
+- On the courses of Test Drive II they show its own readout of distance and time in their roof, each car's in its place and
+  colours. In the Amiga version the other cars have a yellow one like it there. The mountain road keeps the one in the red frame.
 - The passing lanes on the courses of Test Drive II are a whole lane wide, as on the mountain road. Trees do not reach over them,
   and the sea keeps away from them.
 - The tunnels are higher: the lorry with logs fits through.
