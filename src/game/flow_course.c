@@ -97,7 +97,7 @@ static void draw_details(int c)
     const char *by = course_author(c);
     s32 score;
     draw_map(c);
-    gfx_fill_rect(0, 149, 320, 34, BLACK);
+    gfx_fill_rect(0, 146, 320, 37, BLACK);
     gfx_set_text_colours(YELLOW, BLACK);
     draw_text_centered(course_title(c), 147);
     if (by) snprintf(s, sizeof s, "by %s", by);

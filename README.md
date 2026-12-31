@@ -17,18 +17,40 @@ Based on [kylofon's Test Drive Enhanced](https://github.com/kylofon/testdrive-en
 * The Amiga's high-score table and name entry, with the back of your car, and buttons to reset the high scores of each course.
 * A Corvette that revs up to 8200 rpm, pulls harder in fourth gear and skids a little sooner.
 * A sixth car to drive, the Jaguar XJ220, in the PC and the Amiga version (its files are in `assets/xj220` beside the program).
-* A choice of courses: the game's own mountain road, and the roads of Test Drive II if you have its PC version with their
-  tunnels, landscape, trees, buildings, signs, graffiti, bridges, sea, traffic, petrol stations and ending. Each has its own
-  high scores, and the title sequence shows them in turn. There you have to stop at the petrol station yourself, between the two lines and in the right lane, or you
-  lose a life and walk.
-* North Germany among them is the Northern Germany Challenge, the unofficial fan expansion of the Amiga's Test Drive II by
-  mombasajoe. Greetings to mombasajoe, Forum64, a1k.org and the German Amiga Community (GAC)!
+* The four sceneries of Test Drive II to drive, if you have that game: see [below](#the-courses-of-test-drive-ii).
 * A strip of the bonnet in view while driving, in the shape and colour of each car.
 * The Amiga's insects on the windscreen at high speed, and graffiti on the rock face:
   a rare smiley, a snail, a speed camera, a chequered flag and a line of writing on every stage.
 * A pause after a crash that shows the lives left, so you are not back on the road before you are ready.
 * A dented bonnet in the car's colour after a crash, and a fall down the hillside before the windscreen breaks.
 * The Amiga's ending, and an Amiga projection you can drive with.
+
+### The courses of Test Drive II
+
+New since build 8, on this branch and not in a release yet. All about them is in
+**[docs/test-drive-2-courses.md](docs/test-drive-2-courses.md)**: what they need, traffic, police and petrol stations.
+
+* Master Scenery, California, Europe and North Germany with their tunnels, bridges, sea, landscape, trees, buildings, signs,
+  graffiti, petrol stations and ending, twelve levels and high scores of their own. They need the files of your own copy.
+* The police of six countries in Europe, with their sirens, and a Mercedes-Benz 1320 and an Audi 100 in the traffic, all
+  drawn for this game in the colours of the Amiga and in the 16 of the EGA.
+* You stop at the petrol station yourself, between the two lines, or you lose a life and walk.
+* North Germany is the Northern Germany Challenge, the unofficial fan expansion of the Amiga's Test Drive II by mombasajoe.
+  Greetings to mombasajoe, Forum64, a1k.org and the German Amiga Community (GAC)!
+
+| | |
+|---|---|
+| ![Choice of courses](docs/screenshots/td2/courses-menu.png) The choice of courses | ![California](docs/screenshots/td2/california.png) California: the lorry with logs |
+| ![Netherlands](docs/screenshots/td2/windmills.png) Europe: the Netherlands | ![Coast](docs/screenshots/td2/coast.png) The coast of France |
+| ![German police](docs/screenshots/td2/police-germany.png) The German police, Amiga version | ![Spanish police](docs/screenshots/td2/pc-police-spain.png) The Spanish police, PC version |
+| ![Ending](docs/screenshots/td2/ending.png) The end of a course | ![Title](docs/screenshots/td2/title-enhanced.png) The new end of the title sequence |
+
+![Police cars of six countries, Mercedes-Benz 1320 and Audi 100](docs/screenshots/td2/own-cars.png)
+
+Also new: a crash sound, or [one of your own](#crash-sound-pc-and-amiga-version), a box while the game is paused, a rear view of the
+XJ220 drawn anew, and a launcher with a row for each set of files.
+
+### More pictures
 
 | | |
 |---|---|
@@ -42,7 +64,7 @@ Based on [kylofon's Test Drive Enhanced](https://github.com/kylofon/testdrive-en
 | ![Amiga police car](docs/screenshots/amiga-police.png) The Amiga police car | ![EGA police car](docs/screenshots/ega-police.png) The EGA police car |
 | ![Speeding ticket](docs/screenshots/speeding-ticket.png) The ticket shows the measured speed | ![PC version](docs/screenshots/pc-mixed-traffic.png) An Amiga van in the PC version |
 
-All vehicles, front and back:
+The vehicles of the mountain road, front and back:
 
 ![All traffic and police cars, front and back](docs/screenshots/vehicles.png)
 
@@ -76,7 +98,7 @@ You need the files of the original DOS *Test Drive*. They are not included.
 
 Keep the folder somewhere you can save files, such as Documents or the Desktop, not Program Files. The game
 saves its high scores in `Game`, the Amiga ones beside the Amiga disk image. If Windows says "Windows protected your PC", click **More info**, then
-**Run anyway**. Press Alt+Enter for fullscreen. The keys are listed under [Controls](#controls-from-the-original).
+**Run anyway**. Press Alt+Enter for fullscreen. The keys are listed under [Controls](#controls).
 If driving stutters on an older PC, see `--res-scale` under [Run](#run).
 
 ## Requirements
@@ -145,7 +167,8 @@ features** and the **Key bindings**. See [`launcher/README.md`](launcher/README.
 ## Controls
 
 * Arrow keys / numeric keypad: steer, accelerate, brake and shift through the gear gate, as in the original.
-* Esc: quit the current drive or menu.
+* Esc: quit the current drive or menu. P: pause, any key goes on.
+* Choice of courses: Up and Down the course, Left and Right the level of Test Drive II, Enter drives.
 * After a crash a box shows the lives left: Space, Enter or a gamepad button (A, B, Start) drives on.
 * Ctrl-J / Ctrl-K: joystick / keyboard control. A connected gamepad acts as the joystick (left stick or
   D-pad, A = fire).
@@ -229,9 +252,10 @@ the radar measured.
 With the Amiga cops (`--amiga cops`) the police car keeps the Amiga's speed but starts 20 road units behind you
 instead of 30, so it shows in the mirror at once.
 
-With the Amiga vehicles, the European Challenge has the police cars of its six countries, with blue lights, brake lights
+In both versions the European Challenge has the police cars of its six countries, with blue lights, brake lights
 and a siren in the style of each country in the late 1980s. The German one is the police of the Northern Germany
-Challenge as well. They are in `assets/police`, made by `tools/make_police.py`.
+Challenge as well. They are in `assets/police`, made by `tools/make_police.py`, and for the PC version, in the
+16 colours of the EGA, in `assets/police/ega`, made by `tools/make_police_ega.py`.
 
 ### Amiga engine sound
 
