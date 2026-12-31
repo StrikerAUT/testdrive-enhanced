@@ -8,6 +8,7 @@
 
 #include "../amiga_opts.h"
 #include "../course.h"
+#include "../enhanced/enhanced.h"
 #include "../amiga/abridge.h"
 #include "../host.h"
 #include "../platform/input.h"
@@ -203,13 +204,18 @@ int flow_amiga_stage_results(s32 score)
     if (car < 0)
         return 0;
 
+    /* The drive fades out while the Amiga's files are loaded; its own picture of the stage would be the start of the
+     * mountain road. */
+    s16 stage = (s16)(course_translated() ? DSS(DS_g_stage) & 3 : DSS(DS_g_stage));      /* the Amiga has five */
+    enh_keep_fade();
+    host_present_now();
+    amiga_stage_prepare((s16)car, stage);
+    while (!enh_keep_dark()) host_pump();
     amiga_stage_results(
         (s16)car,
-        (s16)(course_translated() ? DSS(DS_g_stage) & 3 : DSS(DS_g_stage)),   /* the Amiga has five */
         DSS(DS_g_avgSpeed),
         DSS(DS_g_stageTime),
-        score,
-        (s16)(DSS(DS_g_stageConstB) / 12)
+        score
     );
     return 1;
 }

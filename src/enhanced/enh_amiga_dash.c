@@ -19,6 +19,8 @@
 
 #include "../amiga/abridge.h"
 #include "../symbols.h"
+#include "../game/flow.h"
+#include "../td2_cars.h"
 #include "../xj220.h"
 
 #ifndef M_PI
@@ -28,10 +30,10 @@
 #define DASH_TOP AMIGA_DASH_TOP             /* 0x75: the palette split, the dash below */
 #define CAR(o)   ((u16)(0x268F + (o)))       /* the DOS car record */
 
-static bool active;
+static bool active, dented;
 static int dial_start;                      /* mph at the first of the speedometer's tips */
 static const AmigaPicture *pic;
-static const AmigaImage *hood, *roof, *post, *mirr, *whl[4], *gbox, *gnob, *rad[6], *tcm[5], *spm[5];
+static const AmigaImage *hood, *dent, *roof, *post, *mirr, *whl[4], *gbox, *gnob, *rad[6], *tcm[5], *spm[5];
 static const AmigaImage *inst, *sped, *tach, *dgs[10], *dgt[10];
 static u8 *rec;                             /* the Amiga car record (big-endian) */
 static u32 rec_len;
@@ -42,7 +44,14 @@ static s16 wix[320 * DASH_TOP];             /* colour indices of the window's co
 static u16 rw(u32 o) { return o + 1 < rec_len ? (u16)(rec[o] << 8 | rec[o + 1]) : 0; }
 static u8 rb(u32 o) { return o < rec_len ? rec[o] : 0; }
 
+/* ENH: a car of Test Drive II, -1: none. Its two versions have their instruments in different places, so what is the
+ * same in both records of the other cars comes from the Amiga's here. */
+static int td2 = -1;
+static u8 cb(u32 o) { return td2 >= 0 ? rb(o) : DSB((u16)CAR(o)); }
+static u16 cw(u32 o) { return td2 >= 0 ? rw(o) : DSW((u16)CAR(o)); }
+
 bool amiga_dash_active(void) { return active; }
+void amiga_dash_dent(bool on) { dented = on; }
 const u16 *amiga_dash_palette(void) { return active ? pic->palette : NULL; }
 const AmigaImage *amiga_dash_part(int i)
 {
@@ -53,7 +62,7 @@ const AmigaImage *amiga_dash_part(int i)
 /* The Amiga car file ("cars/P911t") of the DOS car being driven: CARS.TXT names "p911t", "counta". */
 static const char *car_file(void)
 {
-    const char *dos = (const char *)mp(DGROUP, DSW((u16)(DS_g_carNames + DSS(DS_g_selectedCar) * 2)));
+    const char *dos = flow_car_name(DSS(DS_g_selectedCar));
     size_t n = strlen(dos);
     for (int i = 0; i < amiga_car_count() && n; i++) {
         const char *f = amiga_car_file(i), *base = strrchr(f, '/');
@@ -71,7 +80,8 @@ bool amiga_dash_begin(void)
     if (!amiga_ready()) return false;
     const char *file = car_file();
     if (!file) return false;
-    dial_start = xj220_is(file) ? 0 : 10;
+    td2 = td2_car_index(file);
+    dial_start = xj220_is(file) || td2 >= 0 ? 0 : 10;
     char path[64], shp[64], name[5];
     snprintf(path, sizeof path, "%sDash", file);
     snprintf(shp, sizeof shp, "%sDash.Shp", file);
@@ -84,6 +94,8 @@ bool amiga_dash_begin(void)
     const u16 *dp = pic->palette;
     /* the window's parts are in the road palette (above the palette split), the dash's in the dash's own */
     hood = amiga_image(shp, "hood", NULL);
+    dent = td2 >= 0 ? amiga_image(shp, "hdcr", NULL) : NULL;
+    dented = false;
     roof = amiga_image(shp, "roof", NULL);
     post = amiga_image(shp, "post", NULL);
     mirr = amiga_image(shp, "mirr", NULL);
@@ -104,6 +116,10 @@ bool amiga_dash_begin(void)
     inst = sped = tach = NULL;
     memset(dgs, 0, sizeof dgs);
     memset(dgt, 0, sizeof dgt);
+    if (td2 >= 0 && td2_car_digits(td2)) {
+        inst = amiga_image(shp, "inst", dp);
+        for (int d = 0; d < 10; d++) { snprintf(name, sizeof name, "dgt%d", d); dgs[d] = amiga_image(shp, name, dp); }
+    }
     if (DSW(CAR(0x16C)) != 1) {                      /* the digital cluster (Corvette) */
         inst = amiga_image(shp, "inst", dp);
         sped = amiga_image(shp, "sped", dp);
@@ -234,7 +250,12 @@ const u32 *amiga_dash_layer(void)
         xor_ix(w, sx_of(w), sy_of(w), 0, 319);
     }
     if (gearbox) xor_ix(gbox, sx_of(gbox), sy_of(gbox), 0, 319);
-    bool digital = DSW(CAR(0x16C)) != 1;
+    bool digital = DSW(CAR(0x16C)) != 1, digits = td2 >= 0 && td2_car_digits(td2);
+    if (digits) {                                    /* ENH: the speed as a number, the revs with a needle */
+        put_ix(inst, sx_of(inst), sy_of(inst), true);
+        for (int i = 0, div = 100; i < 3; i++, div /= 10)
+            if (mph >= div || div == 1) xor_ix(dgs[mph / div % 10], (s16)rw(0x4D6 - 12 + 4 * i), (s16)rw(0x4D6 - 10 + 4 * i), 0, 319);
+    }
     if (digital && inst) {                           /* draw_digital_cluster 0x2097C */
         put_ix(inst, sx_of(inst), sy_of(inst), true);
         int len = (int)((u32)mph * rw(0x180) >> 16);
@@ -259,18 +280,21 @@ const u32 *amiga_dash_layer(void)
         u16 r = rpm > DSW(CAR(0x002)) ? DSW(CAR(0x002)) : rpm;
         if (r < 0x320) r = 0x320;
         u16 i = (u16)((r >> 5) & 0x1FE);
-        needle(DSB(CAR(0x170)), DSB(CAR(0x171)), DSB((u16)(CAR(0x328) + i)), DSB((u16)(CAR(0x328) + i + 1)),
-               0xFF000000u | amiga_rgb(dp[17]), tcm[p], DSW(CAR(0x176)), DSW(CAR(0x178)));
+        needle(cb(0x170), cb(0x171), cb(0x328 + i), cb(0x328 + i + 1),
+               0xFF000000u | amiga_rgb(dp[17]), tcm[p], cw(0x176), cw(0x178));
         int v = mph - dial_start;
         if (v < 0) v = 0;
         if (v > 214) v = 214;
-        needle(DSB(CAR(0x16E)), DSB(CAR(0x16F)), DSB((u16)(CAR(0x17A) + 2 * v)), DSB((u16)(CAR(0x17A) + 2 * v + 1)),
-               0xFF000000u | amiga_rgb(dp[21]), spm[p], DSW(CAR(0x172)), DSW(CAR(0x174)));
+        if (!digits) needle(cb(0x16E), cb(0x16F), cb(0x17A + 2 * v), cb(0x17A + 2 * v + 1),
+               0xFF000000u | amiga_rgb(dp[21]), spm[p], cw(0x172), cw(0x174));
     }
 
     /* the gear knob (sprites 4..7: gnob's planes 0..3 in colours 16..31), while the gate is shown */
     if (gearbox && gnob) {
-        int kx = (s16)DSW(DS_knob_x) - gnob->hx, ky = (s16)DSW(DS_knob_y) - gnob->hy;   /* shift_gear 0x1EDCE */
+        int kx = (s16)DSW(DS_knob_x), ky = (s16)DSW(DS_knob_y);       /* shift_gear 0x1EDCE */
+        if (td2 >= 0) td2_car_amiga_knob(td2, &kx, &ky);
+        kx -= gnob->hx;
+        ky -= gnob->hy;
         for (int j = 0; j < gnob->h; j++)
             for (int i = 0; i < gnob->w; i++) {
                 int x = kx + i, y = ky + j;
@@ -282,7 +306,8 @@ const u32 *amiga_dash_layer(void)
 
     /* the window's parts (draw_cockpit_overlays 0x1EBC4), road palette */
     for (int i = 0; i < 320 * DASH_TOP; i++) wix[i] = -1;
-    put_wix(hood, sx_of(hood), sy_of(hood), false);
+    const AmigaImage *lid = dented && dent ? dent : hood;
+    put_wix(lid, sx_of(lid), sy_of(lid), false);
     put_wix(roof, sx_of(roof), sy_of(roof), false);
     put_wix(post, sx_of(post), sy_of(post), false);
     put_wix(mirr, sx_of(mirr), sy_of(mirr), false);

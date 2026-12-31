@@ -16,8 +16,11 @@
 
 #include "audio.h"
 #include "platform.h"
+#include "../../td2_cars.h"
 #include "../aport.h"
 #include "../asymbols.h"
+
+#include <stdio.h>
 
 /* D:192A has no name in asymbols.h: the engine-sound flag copied from the car record +006 (0 = the
  * non-turbo engine sound, one octave down with a +1500 rpm offset; FORMATS.md "Car record"). */
@@ -71,8 +74,37 @@ void sfx_load_drive(void)                        /* 0x26B7A */
     SETD32(D_sfx_bump,   load_file_chip("sfx/Bump"));        /* D:1BBE */
 }
 
+static int voice = -1;                           /* the car of Test Drive II whose samples are loaded; -1: none */
+
+void sfx_drive_car(const char *car)
+{
+    int k = td2_car_index(car);
+    if (k == voice) return;
+    APTR engine = 0, turbo = 0;
+    if (k >= 0) {
+        char name[48];
+        snprintf(name, sizeof name, "%sEngine", car);
+        engine = load_file_chip(name);
+        snprintf(name, sizeof name, "%sTurbo", car);
+        turbo = load_file_chip(name);
+        if (!engine || !turbo) {                 /* without them it sounds like the others */
+            free_mem(engine);
+            free_mem(turbo);
+            engine = turbo = 0;
+            k = -1;
+            if (voice < 0) return;
+        }
+    }
+    free_sample(D_sfx_turbo);
+    free_sample(D_sfx_engine);
+    SETD32(D_sfx_engine, engine ? engine : load_file_chip("sfx/TheEngine"));
+    SETD32(D_sfx_turbo,  turbo  ? turbo  : load_file_chip("sfx/TheTurbo"));
+    voice = k;
+}
+
 void sfx_free_drive(void)                        /* 0x26C02 */
 {
+    voice = -1;
     free_sample(D_sfx_bump);
     free_sample(D_sfx_squeal);
     free_sample(D_sfx_turbo);
@@ -218,6 +250,7 @@ void engine_sound_tone(void)
     }
     {
         s16 w = (s16)(DS16(D_speed) - 0x5A);     /* the high word of D:28A6 = mph, above 90 */
+        if (voice >= 0) w = (s16)((DS16(D_speed) - 20) / 4);   /* ENH: Test Drive II's: slowly, from 20 mph on */
         if (w <= 0) goto out;
         if (w >= 0x20) w = 0x20;
         vol = (s16)(vol + w);

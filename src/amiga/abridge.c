@@ -22,7 +22,7 @@
 bool g_original_bugs;           /* the port's fixes of the Amiga original's bugs are always applied here */
 
 static bool ready;
-static char car_files[16][32];
+static char car_files[AMIGA_MAX_CARS][32];
 
 bool amiga_ready(void) { return ready; }
 
@@ -62,8 +62,8 @@ bool amiga_open(char *err, size_t errlen)
         snprintf(err, errlen, "%s: Cars.txt is missing or unreadable.", adisk_source());
         return false;
     }
-    for (int i = 0; i < DS16(D_g_numCars) && i < 16; i++)
-        amem_cstr(D32(D_g_carNames + 4 * (u32)i), car_files[i], sizeof car_files[i]);
+    for (int i = 0; i < DS16(D_g_numCars) && i < AMIGA_MAX_CARS; i++)
+        amem_cstr(amiga_car_name((s16)i), car_files[i], sizeof car_files[i]);
     ready = true;
     return true;
 }
@@ -151,16 +151,18 @@ int amiga_high_scores(s32 score, int car, bool first)
     return r;
 }
 
-void amiga_stage_results(s16 car, s16 stage, s32 avgSpeed, s16 secs, s32 score, s16 limit)
+void amiga_stage_prepare(s16 car, s16 stage) { drive_stage_prepare(car, stage); }
+
+void amiga_stage_results(s16 car, s32 avgSpeed, s16 secs, s32 score)
 {
     amiga_screens_begin();
-    drive_stage_results(car, stage, avgSpeed, secs, score, limit);
+    drive_stage_results(car, avgSpeed, secs, score);
     amiga_screens_end();
 }
 
 const char *amiga_car_file(int idx)
 {
-    return ready && idx >= 0 && idx < DS16(D_g_numCars) && idx < 16 ? car_files[idx] : "";
+    return ready && idx >= 0 && idx < DS16(D_g_numCars) && idx < AMIGA_MAX_CARS ? car_files[idx] : "";
 }
 
 int amiga_car_count(void) { return ready ? DS16(D_g_numCars) : 0; }

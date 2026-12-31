@@ -201,13 +201,20 @@ static u8 *load_from(const char *dir, const char *sub, const char *file, size_t 
     return raw;
 }
 
+u8 *course_td2_raw(const char *file, size_t *size)
+{
+    const char *base = SDL_GetBasePath();
+    *size = 0;
+    u8 *raw = course_td2_dir ? load_from(course_td2_dir, "", file, size) : NULL;
+    if (!raw && !course_td2_dir) raw = load_from(base ? base : "", "Game TD2", file, size);
+    if (!raw && !course_td2_dir) raw = load_from("", "Game TD2", file, size);
+    return raw;
+}
+
 u8 *course_td2_file(const char *file, size_t *size)
 {
     size_t n = 0;
-    const char *base = SDL_GetBasePath();
-    u8 *raw = course_td2_dir ? load_from(course_td2_dir, "", file, &n) : NULL;
-    if (!raw && !course_td2_dir) raw = load_from(base ? base : "", "Game TD2", file, &n);
-    if (!raw && !course_td2_dir) raw = load_from("", "Game TD2", file, &n);
+    u8 *raw = course_td2_raw(file, &n);
     u8 *out = raw ? unpack(raw, n, size) : NULL;
     SDL_free(raw);
     return out;
@@ -504,17 +511,20 @@ static void translate_shape(const u8 *img, int finish)
     road[PREFIX + finish] = 0xFF;                          /* the end marker of this game */
 }
 
+/* A passing lane is a whole lane more on the right. It comes and goes as fast as those of the mountain road. */
+#define LANE_COMES (1 / 7.0)
+#define LANE_GOES  (1 / 14.0)
 static void translate_width(const u8 *img, int finish)
 {
     double w = 1.0;
     for (int u = 0; u < finish; u++) {
-        double want = img[T_STREAM + u] & 0x80 ? 1.5 : 1.0, step = 1 / 16.0;
-        w += want > w + step ? step : want < w - step ? -step : want - w;
+        double want = img[T_STREAM + u] & 0x80 ? 2.0 : 1.0;
+        w += SDL_clamp(want - w, -LANE_GOES, LANE_COMES);
         width[u] = (float)w;
     }
     /* it narrows before the place where it has to be narrow, not after it */
     for (int u = finish - 2; u >= 0; u--)
-        if (width[u] > width[u + 1] + 1 / 16.0f) width[u] = width[u + 1] + 1 / 16.0f;
+        if (width[u] > width[u + 1] + (float)LANE_GOES) width[u] = width[u + 1] + (float)LANE_GOES;
 }
 
 /* The zones say how wide the land on the right is, from one end to the other, 512 = a lane; beyond it is the sea. */

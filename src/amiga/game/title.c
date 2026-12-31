@@ -17,6 +17,7 @@
 #include "../../xj220.h"
 
 #include <stdio.h>
+#include <stdlib.h>
 
 #define ID(a, b, c, d) ((u32)(a) << 24 | (u32)(b) << 16 | (u32)(c) << 8 | (u32)(d))
 
@@ -622,7 +623,7 @@ void show_car(s16 idx, APTR view, s16 dir)
     if (dir == 1) start_scroller(0, D32(D_g_frontView));    /* scroll_out_down */
     if (dir == -1) start_scroller(1, D32(D_g_frontView));   /* scroll_out_up */
     u32 slot = 4u * (u32)(u16)idx;
-    amem_cstr(D32(D_g_carNames + slot), stem, sizeof stem);
+    amem_cstr(amiga_car_name(idx), stem, sizeof stem);
     if (!D32(D_g_stCache + slot)) {
         snprintf(name, sizeof name, "%s.ST", stem);
         SETD32(D_g_stCache + slot, load_file_retry(name));
@@ -677,13 +678,14 @@ void fade_plate_colours(void)
 void showroom_drive_away(s16 idx)
 {
     char name[64], stem[48];
-    APTR ent[50] = { 0 };
+    enum { ENT = 80 };                                  /* ENH: 50 in the original; the TD2 Countach has 57 */
+    APTR ent[ENT] = { 0 };
     s16 nm[2] = { 0, 0 };                               /* N entries, M standing frames */
     fade_plate_colours();
     view_copy(D32(D_g_frontView), D32(D_g_backView));  /* palettes + both bitmaps */
     remake(D32(D_g_backView), rd32(D32(D_g_backView) + VIEW_ViewPort));
     poll_input();
-    amem_cstr(D32(D_g_carNames + 4u * (u32)(u16)idx), stem, sizeof stem);
+    amem_cstr(amiga_car_name(idx), stem, sizeof stem);
     snprintf(name, sizeof name, "%s.ST.Shp", stem);
     APTR shp = load_file_chip(name);
     poll_input();
@@ -701,7 +703,7 @@ void showroom_drive_away(s16 idx)
         u32 name4 = rd32(p);                            /* 4 name bytes */
         p += 4;
         APTR s = find_shape(shp, name4);
-        if (i < 50) ent[i] = s;                         /* the original has no bound: n > 50 overflows ent[] */
+        if (i < ENT) ent[i] = s;                        /* the original has no bound */
         p++;                                            /* one separator byte */
     }
     set_clip_full();
@@ -730,7 +732,7 @@ void showroom_drive_away(s16 idx)
             delay = 2;
         }
         if (moving == 0 || k < n) {
-            APTR s = (k >= 0 && k < 50) ? ent[k] : 0;
+            APTR s = (k >= 0 && k < ENT) ? ent[k] : 0;
             blit_shape_word(s, 0, shape_x(s), shape_y(s));
             k++;
             if (k < m) delay = 9;
@@ -770,6 +772,8 @@ s16 car_select(void)
     u32 deadline;
     (void)rd16(rd32(VIEW_A + VIEW_ViewPort) + VP_DyOffset);   /* read into a local, never used */
     showroom_display_init();
+    const char *aid = getenv("TD_ENH_SCREEN") ? getenv("TD_ENH_CAR") : NULL;   /* ENH developer aid: this car, chosen soon */
+    if (aid) idx = (s16)atoi(aid);
     s16 fireReleased = joy_fire() == 0;
     s16 stickReleased = joy_dir() == 0;
 show:
@@ -802,6 +806,7 @@ reset_timeout:
             if (idx < 0) idx = (s16)(DS16(D_g_numCars) - 1);
             goto show;
         }
+        if (aid && deadline - ticks() < 0x1770 - 180) goto chosen;
         rand16();
         dos_Delay(5);                                   /* the loop polls at 10 Hz */
         if (DS16(D_g_joyDir) != 0) goto reset_timeout;  /* a held direction restarts the timeout */

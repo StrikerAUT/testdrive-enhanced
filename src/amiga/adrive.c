@@ -28,6 +28,7 @@ bool amiga_drive_sound_start(int car)
     if (!amiga_ready()) return false;
     if (!loaded) sfx_load_drive();
     loaded = true;
+    sfx_drive_car(amiga_car_file(car));
     if (!D32(D_sfx_engine) || !D32(D_sfx_turbo) || !D32(D_sfx_squeal)) return false;
     if (!on) for (size_t i = 0; i < NSTATE; i++) saved[i] = D16(STATE[i]);
     on = true;

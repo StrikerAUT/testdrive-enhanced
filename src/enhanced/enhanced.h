@@ -7,6 +7,13 @@ extern bool enh_sprite_detail_max; /* --sprite-detail: true = max (the largest s
 
 void enh_stage_begin(void);       /* after the stage buffers are set up */
 void enh_stage_end(void);         /* overlay off (stage left, or a full-screen picture follows) */
+/* The last picture of the drive stays in place of the EGA screen after enh_stage_end, for the change to the station: the
+ * original's road below it is always the mountain road's. */
+void enh_keep(void);              /* before enh_stage_end */
+void enh_keep_dissolve(void);     /* from here on it goes where the EGA screen, now white, gets another colour */
+void enh_keep_fade(void);         /* it fades to black by itself */
+bool enh_keep_dark(void);         /* it has */
+void enh_keep_off(void);
 void enh_life_reset(void);        /* after reset_car_state(): snap smoothed values */
 void enh_frame(void);             /* after present_road_buffer(): render the road window */
 void enh_cars_stand(void);        /* the drive stands still (pause, crash): so do the tyres of the cars ahead */

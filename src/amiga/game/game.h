@@ -31,6 +31,8 @@ void start_scroller(s16 up, APTR view);                 /* 0x1C83C (TDScroller, 
 void res_find_list(APTR archive, APTR names, APTR out, APTR pool);   /* 0x10B22 (root) */
 
 /* ---- Cars.txt (cars.c; game_flow.md) */
+#define AMIGA_MAX_CARS 20                               /* the size of the showroom's tables */
+APTR amiga_car_name(s16 idx);                           /* ENH: g_carNames[idx], which has room for ten */
 void load_cars_txt(s16 load);                           /* 0x10346 */
 APTR skip_line(APTR *pp);                               /* 0x10402 */
 /* Helpers of the port: the C runtime's sscanf("%d ...") on a string in amem[] (returns the number of values
@@ -53,5 +55,6 @@ s16  scores_show(APTR names, APTR scores, APTR cars);   /* 0x13BD8: 0 fire / Ctr
 extern u32 scores_vbl;                                  /* ENH: how long the table is shown */
 s16  credits_show(void);                                /* 0x13A9E: 0 fire / Ctrl-C, -1 timeout */
 void stage_results(s16 car, s32 avgSpeed, s16 secs, s32 score, s16 limit);   /* 0x147E4 (gas station) */
-void drive_stage_results(s16 car, s16 stage, s32 avgSpeed, s16 secs, s32 score, s16 limit);
+void drive_stage_prepare(s16 car, s16 stage);
+void drive_stage_results(s16 car, s32 avgSpeed, s16 secs, s32 score);
 void dealership_ending(void);                           /* 0x1CF76 */

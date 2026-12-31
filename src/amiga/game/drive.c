@@ -60,7 +60,7 @@ static APTR view_planes(APTR view)
 static void car_path(char *out, size_t n, s16 car, const char *suffix)
 {
     char stem[80];
-    amem_cstr(rd32(DADDR(D_g_carNames) + 4u * (u32)(u16)car), stem, sizeof stem);
+    amem_cstr(amiga_car_name(car), stem, sizeof stem);
     snprintf(out, n, "%s%s", stem, suffix);
 }
 
@@ -192,17 +192,21 @@ static void stage_unload(s16 keep)
     SETD32(D_g_carRecord, 0);
 }
 
-/* Prepare and display the original Amiga petrol station between DOS stages. */
-void drive_stage_results(s16 car, s16 stage, s32 avgSpeed, s16 secs, s32 score, s16 limit)
+/* Load what the station needs. The stage it draws and fades out is not shown (flow_amiga.c). */
+void drive_stage_prepare(s16 car, s16 stage)
 {
     SETD16(D_g_stage, stage);
     SETD16(D_g_tooSlow, 0);
 
     stage_road_select(stage);
-    limit = (s16)ldiv_68k((s32)D32(D_g_stageConstB), 0xC);
-
     stage_load(car);
     stage_unload(1);
+}
+
+/* Display the original Amiga petrol station between DOS stages, after drive_stage_prepare. */
+void drive_stage_results(s16 car, s32 avgSpeed, s16 secs, s32 score)
+{
+    s16 limit = (s16)ldiv_68k((s32)D32(D_g_stageConstB), 0xC);
 
     stage_results(car, avgSpeed, secs, score, limit);
 

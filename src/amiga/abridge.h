@@ -30,7 +30,8 @@ int amiga_high_scores(s32 score, int car, bool first);
 int amiga_scores_reset(int course, char *err, size_t errlen);
 /* The best of the table of the course selected; false if it is empty. */
 bool amiga_best_score(char *name, size_t size, s32 *score);
-void amiga_stage_results(s16 car, s16 stage, s32 avgSpeed, s16 secs, s32 score, s16 limit);
+void amiga_stage_prepare(s16 car, s16 stage);          /* loads for it; nothing is shown yet */
+void amiga_stage_results(s16 car, s32 avgSpeed, s16 secs, s32 score);
 /* The car file of an Amiga car index ("cars/P911t"), empty if there is none; and the number of cars. */
 const char *amiga_car_file(int idx);
 int amiga_car_count(void);
@@ -57,7 +58,7 @@ const AmigaImage *amiga_image(const char *file, const char *name, const u16 *pal
 /* An IFF ILBM picture of the disk ("Cars/P911tDash"), or NULL. */
 const AmigaPicture *amiga_picture(const char *file);
 /* The petrol station with the Jaguar XJ220 (../xj220.h) as an ILBM file: the station from the disk's pictures. */
-u8 *xj220_gas_picture(u32 *size);
+u8 *xj220_gas_picture(const char *name, u32 *size);         /* of an added car, "cars/XJ220" */
 void amiga_images_free(void);
 /* A file of the disk, unpacked, in a malloc'd buffer (free it), or NULL. */
 u8 *amiga_file(const char *name, u32 *size);

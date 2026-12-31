@@ -169,17 +169,22 @@ static void audio_for_one_tick(void)
     SDL_PutAudioStreamData(audio, buf, n * (int)sizeof(s16));
 }
 
-/* Developer aid: TD_ENH_SHOT=<folder> saves the shown frame there once a second (shot0000.bmp, ...). */
+/* Developer aid: TD_ENH_SHOT=<folder> saves the shown frame there once a second (shot0000.bmp, ...), or every
+ * TD_ENH_SHOT_MS milliseconds (0: every frame). */
 static void shot(void)
 {
     static const char *dir;
     static bool checked;
-    static Uint64 next_ns;
+    static Uint64 next_ns, every_ns = SDL_NS_PER_SECOND;
     static int n;
-    if (!checked) { dir = SDL_getenv("TD_ENH_SHOT"); checked = true; }
+    if (!checked) {
+        dir = SDL_getenv("TD_ENH_SHOT");
+        if (SDL_getenv("TD_ENH_SHOT_MS")) every_ns = SDL_MS_TO_NS((Uint64)SDL_atoi(SDL_getenv("TD_ENH_SHOT_MS")));
+        checked = true;
+    }
     Uint64 now = SDL_GetTicksNS();
     if (!dir || now < next_ns) return;
-    next_ns = now + SDL_NS_PER_SECOND;
+    next_ns = now + every_ns;
     SDL_Surface *s = SDL_CreateSurfaceFrom(frame_w, frame_h, SDL_PIXELFORMAT_XRGB8888, frame, frame_w * 4);
     if (!s) return;
     char path[1024];

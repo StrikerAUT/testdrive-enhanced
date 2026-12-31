@@ -12,6 +12,7 @@ enum { COURSE_MOUNTAIN, COURSE_MASTER, COURSE_CALIFORNIA, COURSE_EUROPE, COURSE_
 extern int course_level;
 extern const char *course_td2_dir;         /* --td2-dir; NULL: the folder "Game TD2" */
 u8 *course_td2_file(const char *file, size_t *size);         /* a file of that folder, unpacked (SDL_free it), or NULL */
+u8 *course_td2_raw(const char *file, size_t *size);          /* the same as it is */
 
 const char *course_name(int c);            /* short, in capitals: for the menu */
 const char *course_title(int c);           /* in full */

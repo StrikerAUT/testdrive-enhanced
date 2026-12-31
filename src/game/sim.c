@@ -11,6 +11,7 @@
 #include "../amiga_opts.h"
 #include "../course.h"
 #include "../scenery.h"
+#include "../td2_cars.h"
 #include "../xj220.h"
 #include "../platform/timer.h"
 #include "../platform/input.h"
@@ -85,6 +86,32 @@ static bool corvette(void)
 static const u8 XJ_FORCE[6] = { 16, 20, 18, 18, 19, 23 };
 
 static bool jaguar(void) { return xj220_is(flow_car_name(DSS(DS_g_selectedCar))); }
+
+/* The cars of Test Drive II drive by its own formula (TDII's 0xB1D6..0xB28B). It is this game's, drag table and all, with
+ * three differences: ten steps a second instead of 12.5, first gear pulls no half more, and rolling without the engine
+ * brakes twice as hard. Their torque is the car file's own, so both the acceleration and the top speed are the original's. */
+static bool td2(void) { return td2_car_index(flow_car_name(DSS(DS_g_selectedCar))) >= 0; }
+
+static int td2_step(int push, u16 speed)                   /* the change of speed; push: -1 without the engine */
+{
+    int drag = DSB(DS_drag_table + (speed >> 10));
+    int a = (push >= 0 ? push - drag : -2 * drag) * 4;
+    return (a + (a < 0 ? -2 : 2)) / 5;
+}
+
+/* Its engines last a while above the red line, 3 s, and less soon after (0xB2C9); above the limit they go at once, as here. */
+static void td2_red_line(void)
+{
+    static u8 hot;                                         /* steps, 12.5 a second */
+    int red = td2_car_rpm(td2_car_index(flow_car_name(DSS(DS_g_selectedCar))), true);
+    if (DSW(DS_rpm) < red) {
+        if (hot) hot--;
+    } else if (++hot >= 37) {
+        hot = 0;
+        DSW(DS_rpm) = (u16)(sim_rpm_limit() + 1);
+        DSB(DS_run_state) = 3;
+    }
+}
 
 u16 sim_rpm_limit(void)
 {
@@ -220,6 +247,7 @@ static Label sim_controls(Reg *r)
         DSB(DS_dash_timer) = 10;
         r->ax = (u16)(DSW(DS_rpm) + 0x3E8);
         bool less = (s16)r->ax < (s16)DSW(DS_car_rpm_limit);
+        if (td2()) less = DSW(DS_rpm) < td2_car_rpm(td2_car_index(flow_car_name(DSS(DS_g_selectedCar))), false);
         r->ax = setlo(r->ax, 1);
         if (!less && DSB(DS_knob_anim) != 1)
             r->ax |= 0x10;
@@ -424,6 +452,10 @@ static Label sim_engine(Reg *r)
         u8 c = LO(r->dx) >> 7;                             /* shl dl,1; adc dh,bh */
         r->dx = setlo(r->dx, (u8)(LO(r->dx) << 1));
         r->dx = sethi(r->dx, (u8)(HI(r->dx) + HI(r->bx) + c));
+        if (td2()) {
+            r->dx = r->ax = (u16)(LO(r->ax) * HI(DSW(DS_cur_ratio)) >> 5);
+            return L_APPLY;
+        }
         if (jaguar()) {
             u32 f = (u32)LO(r->ax) * HI(r->dx) * XJ_FORCE[DSB(DS_gear) < 6 ? DSB(DS_gear) : 5] / 16;
             r->dx = r->ax = (u16)(f > 32700 ? 32700 : f);
@@ -469,11 +501,16 @@ static Label sim_coast(Reg *r)
 /* 0x3F74 apply force DX minus drag */
 static Label sim_apply(Reg *r)
 {
+    int push = DSB(DS_gear) != 0 && DSC(DS_throttle_in) > 0 ? r->dx : -1;   /* else dx is no force */
     r->ax = DSW(DS_speed);
     r->bx = (u16)(HI(r->ax) >> 2);
     r->cx = (u16)((u16)(DSB(DS_drag_table + r->bx) << 8) >> 2);
     r->dx = (u16)(r->dx - r->cx);
     r->dx = (u16)((s16)r->dx >> 6);
+    if (td2()) {
+        int a = td2_step(push, r->ax);
+        r->dx = (u16)(a < -(int)r->ax ? -(int)r->ax : a);
+    }
     r->ax = (u16)(r->ax + r->dx);
     DSW(DS_speed) = r->ax;
     if (!((s16)r->dx > 0)) r->dx = (u16)-r->dx;
@@ -499,6 +536,7 @@ static Label sim_motion(Reg *r)
         r->ax = DSW(DS_speed);
         sim_update_rpm(r);
     }
+    if (td2()) td2_red_line();
     r->ax = DSW(DS_road_pos);
     DSW(DS_road_pos_prev) = r->ax;
     r->ax = DSW(DS_speed);
@@ -1207,11 +1245,12 @@ void sim_timer_isr(void)
     r.bx = DSW(DS_rpm_smooth);
     r.cx = DSW(DS_rpm);
     if (r.bx != r.cx) {
+        const u16 slew = td2() ? 0x60 : 0x40;              /* Test Drive II's follows faster (0xADDE) */
         if ((s16)r.bx > (s16)r.cx) {
-            r.bx = (u16)(r.bx - 0x40);
+            r.bx = (u16)(r.bx - slew);
             if (!((s16)r.bx > (s16)r.cx)) r.bx = r.cx;
         } else {
-            r.bx = (u16)(r.bx + 0x40);
+            r.bx = (u16)(r.bx + slew);
             if (!((s16)r.bx < (s16)r.cx)) r.bx = r.cx;
         }
     }

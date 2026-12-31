@@ -2,10 +2,37 @@
  * small C-runtime helpers the game code needs on strings in amem[]. */
 #include "game.h"
 
+#include <stdio.h>
+#include <string.h>
+
 #include "../aport.h"
 #include "../asymbols.h"
 #include "../platform/platform.h"
+#include "../../td2_cars.h"
 #include "../../xj220.h"
+
+/* ENH: the original's table D:2E66 ends after ten names, where the showroom's first ViewPort begins */
+static APTR names[AMIGA_MAX_CARS];
+
+APTR amiga_car_name(s16 idx) { return idx >= 0 && idx < AMIGA_MAX_CARS ? names[idx] : 0; }
+
+/* An added car at the end of the list; its name stays in memory. */
+static void add_car(const char *name)
+{
+    static struct { char name[24]; APTR at; } kept[1 + TD2_CARS];
+    s16 k = DS16(D_g_numCars);
+    if (k >= AMIGA_MAX_CARS) return;
+    for (int i = 0; i < 1 + TD2_CARS; i++) {
+        if (kept[i].at && strcmp(kept[i].name, name)) continue;
+        u32 size = (u32)strlen(name) + 1;
+        if (!kept[i].at && !(kept[i].at = alloc_public(size))) return;      /* free_mem(-1) at exit */
+        snprintf(kept[i].name, sizeof kept[i].name, "%s", name);
+        amem_put(kept[i].at, name, size);
+        names[k] = kept[i].at;
+        SETD16(D_g_numCars, k + 1);
+        return;
+    }
+}
 
 /* 0x10402: advance *pp past the next '\n' (stops on the NUL); returns the new *pp. */
 APTR skip_line(APTR *pp)
@@ -36,32 +63,29 @@ void load_cars_txt(s16 load)
         skip_line(&p);
         SETD32(D_g_carsTxtPtr, p);
     }
-    /* n is not clamped: n >= 30 would run over g_carNames[] as in the original (the shipped file has 5) */
-    for (s16 i = 0; i < n; i++) {
+    for (s16 i = 0; i < n && i < AMIGA_MAX_CARS; i++) {     /* the original does not clamp n (the shipped file has 5) */
         s16 k = DS16(D_g_numCars);
         SETD16(D_g_numCars, k + 1);
-        SETD32(D_g_carNames + 4 * (u32)(u16)k, p);
+        names[k] = p;
         APTR next = skip_line(&p);
         SETD32(D_g_carsTxtPtr, p);
         /* Bug 11 (README): the original always zeroes next[-1], which is the last character of a last line
          * without '\n' (skip_line stopped on the NUL). Fixed: only a '\n' is zeroed. */
         if (g_original_bugs || rd8(next - 1) == '\n') wr8(next - 1, 0);
     }
-    /* ENH: the Jaguar XJ220 at the end, unless the disk has it (the tables hold 20 cars) */
+    /* ENH: the Jaguar XJ220 at the end, unless the disk has it, and the cars of Test Drive II */
     s16 k = DS16(D_g_numCars);
-    bool listed = k >= 20 || !xj220_available();
+    bool listed = !xj220_available();
     for (s16 i = 0; i < k && !listed; i++) {
         char name[32];
-        amem_cstr(D32(D_g_carNames + 4 * (u32)(u16)i), name, sizeof name);
+        amem_cstr(names[i], name, sizeof name);
         listed = xj220_is(name);
     }
-    if (!listed) {
-        static APTR xj;                                 /* free_mem(-1) at exit */
-        if (!xj && (xj = alloc_public(sizeof XJ220_AMIGA_NAME)) != 0) amem_put(xj, XJ220_AMIGA_NAME, sizeof XJ220_AMIGA_NAME);
-        if (xj) {
-            SETD32(D_g_carNames + 4 * (u32)(u16)k, xj);
-            SETD16(D_g_numCars, k + 1);
-        }
+    if (!listed) add_car(XJ220_AMIGA_NAME);
+    for (int i = 0; i < TD2_CARS; i++) {
+        char name[24];
+        snprintf(name, sizeof name, "cars/%s", td2_car_name(i));
+        if (td2_car_available(i)) add_car(name);
     }
 }
 

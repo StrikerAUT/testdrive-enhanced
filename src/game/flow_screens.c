@@ -7,6 +7,7 @@
 #include "../platform/input.h"
 #include "../platform/res.h"
 #include "../platform/timer.h"
+#include "../td2_cars.h"
 #include "../xj220.h"
 
 /* 0x098C car_select — game_flow.md §4 (verified) */
@@ -159,6 +160,8 @@ void showroom_drive_away(int idx)
     s16 done = 0, moving = 0, dist = 0, vel = 0, wf = 0;
     FarPtr scr = gfx_screen_desc();
     bool greets = xj220_is(flow_car_name(idx));
+    int td2 = td2_car_index(flow_car_name(idx));         /* ENH: a car of Test Drive II, in front of its blue */
+    int stay = td2 < 0 ? 0 : td2_car_ticks(td2);
     s16 shown = 0;                                       /* ENH: how far the car on the screen has gone */
     while (!done) {
         gfx_select_target(flow_page_desc());
@@ -174,6 +177,7 @@ void showroom_drive_away(int idx)
         if (moving == 0 || wf < wnd_count) {
             if (wf < nwnd) blit_copy_clip_own(wnd[wf]); /* PORT: bounds guard */
             set_deadline(0x1E);                          /* overrides the 6 above */
+            if (stay) set_deadline((u16)stay);
             if (greets && xj220_greeting_ms(wf)) set_deadline((u16)(xj220_greeting_ms(wf) / 10));   /* ENH */
             wf++;
             if (start_frame <= wf) moving = 1;
@@ -181,8 +185,8 @@ void showroom_drive_away(int idx)
         gfx_set_clip(scr, 0, 0x28, 0, 0x58);
         gfx_select_target(scr);
         blit_copy_clip_raw(pg, (s16)(0 - dist), 0);
-        if (greets && dist > shown) {                    /* ENH: the long car has little black behind it to wipe its trail */
-            gfx_fill_rect((s16)(0x140 - dist), 0, (s16)(dist - shown), 0x58, 0);
+        if ((greets || td2 >= 0) && dist > shown) {                    /* ENH: the long car has little black behind it to wipe its trail */
+            gfx_fill_rect((s16)(0x140 - dist), 0, (s16)(dist - shown), 0x58, td2 >= 0 ? 1 : 0);
             shown = dist;
         }
         wait_deadline();                                 /* not interruptible */

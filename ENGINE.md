@@ -108,7 +108,7 @@ cmake --build build
 ```
 
 Developer aids: `TD_ENH_DEMO=1` goes straight to an attract-mode drive with the first car (the autopilot drives),
-`TD_ENH_COURSE=n` (0..4) is the course of every drive. `TD_ENH_STAGE=n` (from 0) and `TD_ENH_UNIT=n` start the first drive on stage n, n road units in, and
+`TD_ENH_COURSE=n` (0..4) is the course of every drive. `TD_ENH_STAGE=n` (from 0) and `TD_ENH_UNIT=n` start the first drive on stage n, n road units in (`TD_ENH_X=n`: n / 540 half-widths right of its middle), and
 `TD_ENH_SHOT=<folder>` saves the shown frame there once a second as BMP.
 
 `TD_ENH_STATS=1` prints the enhanced renderer's timings on stderr every 300 frames: render and overlay

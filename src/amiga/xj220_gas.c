@@ -1,5 +1,6 @@
 /* The petrol station with the Jaguar XJ220. The disk has a whole picture for each of its cars; the station itself is
  * what most of those pictures have in common, and the XJ220 (assets/xj220/amiga/XJ220GasCar) stands in front of it. */
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -53,10 +54,73 @@ static u8 *write_ilbm(const u8 *ix, const u16 *pal, const u16 *pal2, int split, 
     return f;
 }
 
-u8 *xj220_gas_picture(u32 *size)
+/* Where the disk's cars stand, only the edges of the station are certain. Some of their pixels are alike by chance, so
+ * of what most pictures agree on, only this is the station: on the wall what hangs together with the open part of the
+ * picture, on the kerb and the ground the colours these have beside the cars. */
+#define KERB_Y  139                                    /* its first row; bands from side to side */
+#define GROUND_Y 149                                   /* asphalt, speckled in two greys */
+#define GROUND_END 183                                 /* the texts */
+#define OPEN_X  34                                     /* no car reaches further to the left */
+#define SIDING_X 118                                   /* grey boards from here to the post */
+#define POST_X  155                                    /* the post and the door up to the second pump */
+#define PUMP_X  199                                    /* the second pump, like the first */
+#define PUMP_W  39
+#define PUMP_HOSE 9                                    /* so much of the first is behind its hose */
+#define ICE_X   266                                    /* the letters on the wall */
+#define ROOF_Y  109                                    /* the highest of the cars' roofs */
+#define PUMPS   123                                    /* from the one to the other */
+
+static bool beside(const u16 *col, int y0, int y1, u16 c)
 {
+    int n = 0;
+    for (int y = y0; y < y1; y++)
+        for (int x = 0; x < OPEN_X; x++) n += col[y * W + x] == c;
+    return n * 20 >= (y1 - y0) * OPEN_X;
+}
+
+static void station_only(u16 *col, bool *sure, int split)
+{
+    static bool seen[W * H];
+    static int todo[W * H];
+    int n = 0;
+    memset(seen, 0, sizeof seen);
+    for (int x = 0; x < W; x++) if (sure[split * W + x]) { seen[split * W + x] = true; todo[n++] = split * W + x; }
+    while (n) {
+        int k = todo[--n], x = k % W, y = k / W;
+        const int next[4] = { x ? k - 1 : -1, x < W - 1 ? k + 1 : -1, y > split ? k - W : -1, y < KERB_Y - 1 ? k + W : -1 };
+        for (int i = 0; i < 4; i++)
+            if (next[i] >= 0 && sure[next[i]] && !seen[next[i]]) { seen[next[i]] = true; todo[n++] = next[i]; }
+    }
+    for (int y = split; y < GROUND_END; y++)
+        for (int x = 0; x < W; x++) {
+            int k = y * W + x;
+            bool grey = (col[k] >> 8) - (col[k] & 15) < 3;
+            if (y < KERB_Y) sure[k] = seen[k] && (grey || x < SIDING_X || x >= POST_X || y < ROOF_Y);        /* no mirrors */
+            else if (x >= OPEN_X) sure[k] = sure[k] && (y < GROUND_Y ? beside(col, y, y + 1, col[k]) : beside(col, GROUND_Y, GROUND_END, col[k]));
+        }
+    for (int y = split; y < KERB_Y; y++)               /* what goes on downwards behind a low roof */
+        for (int x = POST_X; x < ICE_X; x++) {         /* and the plain wall on the right */
+            int k = y * W + x, from = x < PUMP_X + PUMP_HOSE ? k - W : x < PUMP_X + PUMP_W ? k - PUMPS : y * W + W - 2;
+            if ((sure[k] && (y < ROOF_Y || x >= PUMP_X + PUMP_W)) || !sure[from]) continue;
+            col[k] = col[from];
+            sure[k] = true;
+        }
+    for (int y = GROUND_Y; y < GROUND_END; y++)        /* speckles like those beside it */
+        for (int x = OPEN_X; x < W; x++) {
+            if (sure[y * W + x]) continue;
+            u32 r = (u32)x * 374761393u + (u32)y * 668265263u;
+            r = (r ^ r >> 13) * 1274126177u;
+            col[y * W + x] = col[y * W + (r >> 16) % OPEN_X];
+            sure[y * W + x] = true;
+        }
+}
+
+u8 *xj220_gas_picture(const char *name, u32 *size)
+{
+    char own[48];
+    snprintf(own, sizeof own, "%sGasCar", name);
     static const char *const CARS[5] = { "cars/RossaGas", "cars/P911tGas", "cars/LotusGas", "cars/CountachGas", "cars/VetteGas" };
-    const AmigaPicture *pic[5], *car = amiga_picture("cars/XJ220GasCar");
+    const AmigaPicture *pic[5], *car = amiga_picture(own);
     int n = 0;
     for (int i = 0; i < 5; i++) {
         const AmigaPicture *p = amiga_picture(CARS[i]);
@@ -82,6 +146,11 @@ u8 *xj220_gas_picture(u32 *size)
         /* two are enough for a light place, like the letters of ICE: only tyres and shadows are alike by chance */
         sure[k] = votes >= 3 || n < 3 || (votes == 2 && (col[k] >> 8) + (col[k] >> 4 & 15) + (col[k] & 15) >= 15);
     }
+    for (int k = (split - 1) * W; k < split * W; k++) {   /* the row above has the other palette and no car */
+        col[k] = pic[0]->palette[pic[0]->index[k]];
+        sure[k] = true;
+    }
+    if (split < KERB_Y) station_only(col, sure, split);
     for (int y = split; y < H; y++)
         for (int x = 0; x < W; x++) {
             int k = y * W + x;

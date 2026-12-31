@@ -4,34 +4,61 @@
  * The dented bonnet: after a crash against a car, the police or the rock face the bonnet of the car driven stands
  * folded up in the lower part of the windscreen, in 320 x 200 pixels like the cockpit. It is a sheet of facets over
  * a grid of bent points, lit from the upper left; the shades between a car's colours are dithered. The colours are
- * those of the car's body in the showroom: the Amiga's (Cars/<car>.ST) or the EGA version's (<car>SB.PES). */
+ * those of the car's body in the showroom: the Amiga's (Cars/<car>.ST) or the EGA version's (<car>SB.PES).
+ *
+ * The cars of Test Drive II (number TD2_HOOD + k) have pictures of their dented bonnet (td2_car_dent); only the strip is
+ * made here, in the paint of those pictures. */
 #include "enh_hood.h"
+#include "../td2_cars.h"
 
 #include <math.h>
 #include <string.h>
 
 #define SHADES 7
+#define RAMPS  11
 #define COLS   9
 #define ROWS   4
 
-static const u32 AMIGA_RAMP[6][SHADES] = {                 /* dark to light */
+static const u32 AMIGA_RAMP[RAMPS][SHADES] = {                 /* dark to light */
     { 0x330000, 0x660000, 0x881100, 0xBB1111, 0xEE2222, 0xFF5544, 0xFF9988 },   /* Countach: red */
     { 0x001111, 0x111122, 0x112233, 0x223344, 0x334455, 0x446677, 0x7799AA },   /* Lotus: dark steel blue */
     { 0x112211, 0x224433, 0x447766, 0x558877, 0x77AA99, 0x99CCBB, 0xDDFFEE },   /* Porsche: mint green */
     { 0x330000, 0x660000, 0x881100, 0xAA1111, 0xBB2211, 0xDD5544, 0xFFBBAA },   /* Testarossa: red */
     { 0x330000, 0x660000, 0x881100, 0xBB1111, 0xEE2222, 0xFF5544, 0xFF9988 },   /* Corvette: red */
     { 0x222222, 0x444455, 0x666677, 0x888899, 0xAAAABB, 0xCCCCDD, 0xFFFFFF },   /* XJ220: silver */
+    { 0x222233, 0x666677, 0xAAAABB, 0xBBBBCC, 0xDDDDEE, 0xEEEEFF, 0xFFFFFF },   /* Test Drive II: white */
+    { 0x000000, 0x111122, 0x222233, 0x333344, 0x444455, 0x666677, 0x9999AA },   /* black */
+    { 0x663300, 0xAA6600, 0xDD9900, 0xFFBB00, 0xFFDD11, 0xFFEE33, 0xFFFFAA },   /* yellow */
+    { 0x000044, 0x000088, 0x0000BB, 0x0000EE, 0x2222FF, 0x5555FF, 0xAAAAFF },   /* blue */
+    { 0x000022, 0x000055, 0x000088, 0x0000AA, 0x0000CC, 0x2222FF, 0x7777FF },   /* dark blue */
 };
-static const u32 EGA_RAMP[6][SHADES] = {
+static const u32 EGA_RAMP[RAMPS][SHADES] = {
     { 0x000000, 0xAA0000, 0xAA0000, 0xAA0000, 0xFF5555, 0xFF5555, 0xFFFFFF },
     { 0x000000, 0x000000, 0x0000AA, 0x0000AA, 0x0000AA, 0x0000AA, 0x5555FF },
     { 0x000000, 0x000000, 0x00AA00, 0x00AA00, 0x00AA00, 0x00AA00, 0x55FF55 },
     { 0x000000, 0xAA0000, 0xAA0000, 0xAA0000, 0xFF5555, 0xFF5555, 0xFFFFFF },
     { 0x000000, 0xAA0000, 0xAA0000, 0xAA0000, 0xFF5555, 0xFF5555, 0xFFFFFF },
     { 0x000000, 0x555555, 0x555555, 0xAAAAAA, 0xAAAAAA, 0xAAAAAA, 0xFFFFFF },
+    { 0x000000, 0x555555, 0xAAAAAA, 0xAAAAAA, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF },
+    { 0x000000, 0x000000, 0x000000, 0x555555, 0x555555, 0x555555, 0xAAAAAA },
+    { 0x000000, 0xAA5500, 0xAA5500, 0xFFFF55, 0xFFFF55, 0xFFFF55, 0xFFFFFF },
+    { 0x000000, 0x0000AA, 0x0000AA, 0x5555FF, 0x5555FF, 0x5555FF, 0x55FFFF },
+    { 0x000000, 0x000000, 0x0000AA, 0x0000AA, 0x0000AA, 0x0000AA, 0x5555FF },
 };
 
-u32 hood_colour(int car, bool amiga_colours, int shade) { return (amiga_colours ? AMIGA_RAMP : EGA_RAMP)[car][shade]; }
+/* The paint and the shape (FLAT) of Test Drive II's cars, in the order of td2_cars.c. */
+static const struct { u8 paint, shape; } TD2[TD2_CARS] = {
+    { 0, 0 }, { 6, 2 }, { 0, 4 }, { 3, 3 }, { 0, 0 }, { 7, 1 }, { 8, 2 }, { 0, 6 }, { 9, 6 }, { 10, 6 }, { 5, 6 }, { 0, 6 },
+};
+#define TD2_GT500  10                                      /* white with a blue stripe before the passenger */
+#define STRIPE_X   224
+
+static const u32 *ramp_of(int car, bool amiga_colours)
+{
+    return (amiga_colours ? AMIGA_RAMP : EGA_RAMP)[car >= TD2_HOOD ? TD2[car - TD2_HOOD].paint : car];
+}
+
+u32 hood_colour(int car, bool amiga_colours, int shade) { return ramp_of(car, amiga_colours)[shade]; }
 
 /* The sheet's points for a blow on the left: x and height above the window's edge in pixels, depth. Row 0 is the
  * torn front edge behind the fold, row 1 the fold, row 2 a crease in the side towards the driver, row 3 its
@@ -59,7 +86,7 @@ static bool shown;
 /* The bonnet as it is: its far edge as heights in pixels above the dashboard, seen from the driver's seat on the left;
  * the wings rise on both sides. `lines` are creases, x at the far edge (0: none). */
 #define FLAT_PTS 12
-static const struct { struct { s16 x; double h; } p[FLAT_PTS]; s16 lines[4]; } FLAT[6] = {
+static const struct { struct { s16 x; double h; } p[FLAT_PTS]; s16 lines[4]; } FLAT[7] = {
     /* Countach: a flat wedge with sharp edges */
     { { { -20, 2 }, { 8, 5 }, { 30, 6 }, { 48, 4 }, { 120, 4.6 }, { 175, 5 }, { 230, 4.6 }, { 268, 4 }, { 286, 6 }, { 304, 5 },
         { 330, 2 }, { 360, 1 } }, { 46, 128, 222, 270 } },
@@ -78,6 +105,9 @@ static const struct { struct { s16 x; double h; } p[FLAT_PTS]; s16 lines[4]; } F
     /* XJ220: the long nose drops out of sight: a low, straight lid whose corners are bevelled towards the driver */
     { { { -20, 0.4 }, { 4, 0.4 }, { 30, 3.2 }, { 160, 3.4 }, { 290, 3.2 }, { 316, 0.4 }, { 340, 0.4 }, { 350, 0.4 }, { 360, 0.4 },
         { 370, 0.4 }, { 380, 0.4 }, { 390, 0.4 } }, { 0 } },
+    /* the Muscle Cars of Test Drive II: a high, long lid with a bulge in the middle */
+    { { { -40, 5.6 }, { 18, 6.6 }, { 52, 5.6 }, { 108, 5.6 }, { 128, 7 }, { 212, 7 }, { 232, 5.6 }, { 284, 5.6 }, { 312, 6.6 },
+        { 360, 5.6 }, { 370, 5.6 }, { 380, 5.6 } }, { 0 } },
 };
 static u32 flat[320 * 200];
 static bool flat_on;
@@ -99,8 +129,9 @@ static double flat_height(int car, double x)
 void hood_flat(int car, bool amiga_colours, int base, int bottom)
 {
     static const u8 BAYER[4][4] = { { 0, 8, 2, 10 }, { 12, 4, 14, 6 }, { 3, 11, 1, 9 }, { 15, 7, 13, 5 } };
-    if (car < 0 || car > 5) car = 0;
-    const u32 *ramp = (amiga_colours ? AMIGA_RAMP : EGA_RAMP)[car];
+    if (car < 0 || car >= TD2_HOOD + TD2_CARS) car = 0;
+    const u32 *ramp = ramp_of(car, amiga_colours), *stripe = car == TD2_HOOD + TD2_GT500 ? EGA_RAMP[10] : NULL;
+    if (car >= TD2_HOOD) car = TD2[car - TD2_HOOD].shape;
     int edge = !amiga_colours && ramp[SHADES - 1] != 0xFFFFFF ? SHADES - 1 : SHADES - 2;    /* the light on the edge */
     memset(flat, 0, sizeof flat);
     for (int x = 0; x < 320; x++) {
@@ -114,7 +145,7 @@ void hood_flat(int car, bool amiga_colours, int base, int bottom)
             int i = (int)floor(v + (BAYER[y & 3][(car == 2 && x >= 160 ? 319 - x : x) & 3] + 0.5) / 16.0);
             i = i < 1 ? 1 : i > SHADES - 2 ? SHADES - 2 : i;
             if (y == base - top) i = slope < -0.5 ? SHADES - 3 : edge;
-            flat[y * 320 + x] = 0xFF000000u | ramp[i];
+            flat[y * 320 + x] = 0xFF000000u | (stripe && x >= STRIPE_X ? stripe : ramp)[i];
         }
     }
     for (int l = 0; l < 4 && FLAT[car].lines[l]; l++) {    /* they run towards the vanishing point, about (112, 72) */
@@ -173,6 +204,10 @@ static void line(const P3 *a, const P3 *b, u32 c, int gap, int base)
 
 void hood_make(int car, bool amiga_colours, bool left, double up, int base)
 {
+    if (car >= TD2_HOOD) {
+        shown = td2_car_dent(car - TD2_HOOD, layer);
+        return;
+    }
     if (car < 0 || car > 5) car = 0;
     const u32 *ramp = (amiga_colours ? AMIGA_RAMP : EGA_RAMP)[car];
     P3 p[ROWS][COLS];

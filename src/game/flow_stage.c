@@ -8,6 +8,8 @@
 #include "../host.h"
 #include "../course.h"
 #include "../crash_sound.h"
+#include "../gamefile.h"
+#include "../td2_cars.h"
 #include "../xj220.h"
 #include "../keybind.h"
 #include "sim_amiga.h"
@@ -58,12 +60,11 @@ int run_game(void)
 
         /* car .BIN loader at 0x10E2: open(O_BINARY); read(fd, car_data_ptr(), 0x4D6); close (no checks) */
         snprintf(tmp, sizeof tmp, "%s.bin", flow_car_name(DSS(DS_g_selectedCar)));
-        FILE *fb = flow_fopen_game(tmp, false, "rb");
+        GameFile *fb = game_open(tmp);
         u16 bin = car_data_ptr();
         if (fb) {
-            size_t got = fread(mp(DGROUP, bin), 1, 0x4D6, fb);
-            (void)got;
-            fclose(fb);
+            game_read(mp(DGROUP, bin), 0x4D6, fb);
+            game_close(fb);
         }
 
         delay_ticks(400);
@@ -95,6 +96,7 @@ int run_game(void)
              * pumps the DOS frame source. Clear the buffer before that happens. */
             gfx_select_target(gfx_screen_desc());
             gfx_clear_screen(0);
+            enh_keep_off();
             host_present_now();
         }
 
@@ -158,15 +160,17 @@ void stage_results(s32 score)
     gfx_clear_clip(0);
     gfx_set_clip(scr, 0, 0x28, 0, 200);
     gfx_select_target(scr);
+    enh_keep_dissolve();                                  /* ENH: the drive as it was shown */
     for (int i = 0; i < 8; i++) {                         /* wipe to black: deadline set, never waited */
         set_deadline(10);
         gfx_dissolve(flow_page_sprite(), (u8)i);
         host_present_now();
     }
+    enh_keep_off();
     gfx_select_target(flow_page_desc());
     blit_copy_own(bg);
     blit_copy_own(sign);
-    if (xj220_is(flow_car_name(DSS(DS_g_selectedCar)))) {
+    if (xj220_is(flow_car_name(DSS(DS_g_selectedCar))) || td2_car_index(flow_car_name(DSS(DS_g_selectedCar))) >= 0) {
         char gmsk[5] = "gmsk";                            /* ENH: not a copy with the station's own pixels */
         blit_and_own(res_find(sb, gmsk));
         blit_or_own(gcar);
@@ -277,14 +281,16 @@ int run_stage(void)
     int r;
     stage_init_road_ptr();
     /* ENH developer aid: TD_ENH_UNIT=n starts the first stage n road units in (the wide roads of the Amiga
-     * features begin at unit 1484 of stage 1). */
+     * features begin at unit 1484 of stage 1), TD_ENH_X=n puts the car n / 540 half-widths of the road right of its
+     * middle there (270: the usual lane, 810: a passing lane). */
     static bool unit_done;
-    const char *unit = getenv("TD_ENH_UNIT");
+    const char *unit = getenv("TD_ENH_UNIT"), *side = unit_done ? NULL : getenv("TD_ENH_X");
     if (unit && !unit_done) {
         DSW(DS_road_pos) = (u16)(DSW(DS_road_pos) + atoi(unit));
         unit_done = true;
     }
     reset_car_state();
+    if (unit && side) DSW(DS_car_x) = (u16)-atoi(side);
     stage_enter_install_isr();
     select_screen();
     gfx_set_clip(gfx_screen_desc(), 0, 0x28, 0x13, 200);
@@ -381,6 +387,7 @@ int run_stage(void)
     kb_set_active(false);
     snd_stop_all();
     flow_drive_sound_stop();                              /* AMIGA */
+    if (r == 1 && !course_is_last(DSS(DS_g_stage))) enh_keep();   /* ENH: until the station is shown */
     enh_stage_end();
     /* the three descriptors are offsets into the code-segment pool (push cs; push [DS:08B2]) — LIFO */
     gfx_free_buffer(far_make(CODE_SEG, DSW(DS_buf_desc_c)));

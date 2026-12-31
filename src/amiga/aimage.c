@@ -51,9 +51,9 @@ static u32 be32(const u8 *p) { return (u32)p[0] << 24 | (u32)p[1] << 16 | (u32)p
 typedef struct { char file[48]; u8 *data; u32 size; } Archive;
 typedef struct { char file[48]; char name[5]; const u16 *pal; AmigaImage img; } Cached;
 
-static Archive archives[16];
+static Archive archives[48];
 static int narchives;
-static Cached images[256];
+static Cached images[1024];
 static int nimages;
 
 static const Archive *archive(const char *file)
@@ -135,7 +135,7 @@ const AmigaImage *amiga_image(const char *file, const char *name, const u16 *pal
 /* ---- IFF ILBM pictures */
 
 typedef struct { char file[48]; AmigaPicture pic; bool tried; } CachedPic;
-static CachedPic pictures[32];
+static CachedPic pictures[96];
 static int npictures;
 
 const AmigaPicture *amiga_picture(const char *file)

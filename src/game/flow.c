@@ -6,6 +6,8 @@
 #include "../amiga_opts.h"
 #include "../host.h"
 #include "../course.h"
+#include "../gamefile.h"
+#include "../td2_cars.h"
 #include "../xj220.h"
 #include "../enhanced/enh_title.h"
 #include "../platform/gfx.h"
@@ -29,17 +31,11 @@ FILE *flow_fopen_game(const char *name, bool create, const char *mode)
 bool flow_text_open(FlowText *t, const char *name)
 {
     t->data = NULL; t->len = t->pos = 0;
-    FILE *f = flow_fopen_game(name, false, "rb");
-    if (!f) return false;
-    fseek(f, 0, SEEK_END);
-    long size = ftell(f);
-    fseek(f, 0, SEEK_SET);
-    if (size < 0) size = 0;
-    unsigned char *raw = malloc((size_t)size + 1);
-    t->data = malloc((size_t)size + 1);
-    if (!raw || !t->data) { free(raw); free(t->data); t->data = NULL; fclose(f); return false; }
-    size_t n = fread(raw, 1, (size_t)size, f);
-    fclose(f);
+    size_t n = 0;
+    unsigned char *raw = game_read_all(name, &n);
+    if (!raw) return false;
+    t->data = malloc(n + 1);
+    if (!t->data) { free(raw); return false; }
     /* MSC text mode: CR LF -> LF, ^Z ends the file. */
     for (size_t i = 0; i < n; i++) {
         if (raw[i] == 0x1A) break;
@@ -113,6 +109,41 @@ int flow_find_list(FarPtr arc, char *names, FarPtr *out, int max)
 /* ================================================================================================
  * 0x0010 main — game_flow.md §4 main (verified against disassembly 0x0010-0x0242)
  * ============================================================================================== */
+/* ENH developer aid: TD_ENH_SCREEN=1 the showroom, 2 the petrol station, 3 the entry of a name, 4 the table, each with the
+ * car TD_ENH_CAR and in the version being played. */
+static void screen_aid(int screen)
+{
+    s16 car = (s16)(getenv("TD_ENH_CAR") ? atoi(getenv("TD_ENH_CAR")) : 0);
+    if (screen == 1) {
+        if (amiga.menu) { flow_amiga_car_select(); return; }
+        gfx_clear_screen(0);
+        show_car(car, 0);
+        delay_ticks(300);
+        showroom_drive_away(car);
+        return;
+    }
+    DSS(DS_g_selectedCar) = car;
+    if (screen == 2) {
+        DSS(DS_g_avgSpeed) = 90;
+        DSS(DS_g_stageTime) = 200;
+        if (!flow_amiga_stage_results(12345)) stage_results(12345);
+    } else if (screen == 3) {
+        if (amiga.menu) flow_amiga_high_scores(999999); else high_scores(999999);
+    } else if (amiga.menu) {
+        flow_amiga_high_scores(0);                       /* the saved table */
+    } else {
+        char names[9 * 20] = { 0 }, cars[9 * 20] = { 0 };
+        s32 scores[9] = { 0 };
+        for (int i = 0; i < 8; i++) {
+            const char *name = flow_car_name((car + i) % DSS(DS_g_numCars));
+            snprintf(cars + 20 * i, 20, "%s", name);
+            snprintf(names + 20 * i, 20, "%s", name);
+            scores[i] = 90000 - 10000 * i;
+        }
+        scores_show(names, scores, cars);
+    }
+}
+
 int game_main(void)
 {
     int r;
@@ -149,6 +180,8 @@ int game_main(void)
         DSL(DS_g_totalScore) = 0;
         run_game();
     }
+
+    if (getenv("TD_ENH_SCREEN")) screen_aid(atoi(getenv("TD_ENH_SCREEN")));
 
 intro:
     DSW(DS_demo_mode) = 0;
@@ -197,6 +230,24 @@ dos:
     return 0;
 }
 
+/* ENH: the names of all cars: the original's table has room for ten. */
+static char *file_names[10 + 1 + TD2_CARS];
+
+static char *own_name(const char *name)
+{
+    static char text[1 + TD2_CARS][12];
+    static int n;
+    for (int i = 0; i < n; i++) if (!strcmp(text[i], name)) return text[i];
+    snprintf(text[n], sizeof text[n], "%s", name);
+    return text[n++];
+}
+
+char *flow_car_name(int idx)
+{
+    if (idx >= 0 && idx < (int)(sizeof file_names / sizeof file_names[0]) && file_names[idx]) return file_names[idx];
+    return DSTR(DSW(DS_g_carNames + (u16)(idx * 2)));
+}
+
 /* 0x0243 load_cars_txt — game_flow.md §4 (verified) */
 void load_cars_txt(void)
 {
@@ -214,15 +265,17 @@ void load_cars_txt(void)
         DSB(DS_g_carNameBuf + off - 1) = 0;              /* kill '\n' (or the last char) */
     } while (DSS(DS_g_numCars) < 10);
     flow_text_close(&f);
-    /* ENH: the Jaguar XJ220 at the end, unless CARS.TXT names it itself */
+    /* ENH: the Jaguar XJ220 at the end, unless CARS.TXT names it itself, and the cars of Test Drive II */
     u16 n = DSW(DS_g_numCars);
-    bool listed = n >= 10 || !xj220_available();
-    for (int i = 0; i < n; i++) listed |= xj220_is(flow_car_name(i));
-    if (!listed) {
-        strcpy(DSTR(DS_g_carNameBuf + off), XJ220_NAME);
-        DSW(DS_g_carNames + n * 2) = (u16)(DS_g_carNameBuf + off);
-        DSW(DS_g_numCars) = (u16)(n + 1);
+    bool listed = !xj220_available();
+    for (int i = 0; i < n; i++) {
+        listed |= xj220_is(flow_car_name(i));
+        file_names[i] = flow_car_name(i);
     }
+    if (!listed) file_names[n++] = own_name(XJ220_NAME);
+    for (int k = 0; k < TD2_CARS; k++)
+        if (td2_car_available(k)) file_names[n++] = own_name(td2_car_name(k));
+    DSW(DS_g_numCars) = n;
 }
 
 /* 0x02BF play_again_menu — game_flow.md §4 (verified; y = 0x5A / 100, strings DS:008C / DS:00AC) */

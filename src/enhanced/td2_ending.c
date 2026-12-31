@@ -8,6 +8,7 @@
  * Between two stages it shows the station without the two, and like the original the figures of the stage and of the
  * course so far; they follow the end as well. */
 #include "td2_ending.h"
+#include "enhanced.h"
 
 #include <SDL3/SDL.h>
 #include <stdarg.h>
@@ -27,6 +28,7 @@
 #include "../platform/input.h"
 #include "../platform/res.h"
 #include "../scenery.h"
+#include "../td2_cars.h"
 #include "../xj220.h"
 
 #define W 320
@@ -252,7 +254,7 @@ static void pc_car(const char *name)
     grab(bare);
     snprintf(file, sizeof file, "%ssb.pes", name);
     FarPtr sb = load_archive(file, 0x109A);
-    if (xj220_is(name)) {
+    if (xj220_is(name) || td2_car_index(name) >= 0) {
         blit_and_own(res_find(sb, gmsk));
         blit_or_own(res_find(sb, gcar));
     } else {
@@ -290,8 +292,9 @@ static bool amiga_car(int number)
     static bool back[W * H];
     const char *file = amiga_car_file(number);
     char name[48];
-    if (xj220_is(file)) {                                  /* a picture of its own, on nothing */
-        const AmigaPicture *p = amiga_picture("cars/XJ220GasCar");
+    if (xj220_is(file) || td2_car_index(file) >= 0) {      /* a picture of its own, on nothing */
+        SDL_snprintf(name, sizeof name, "%sGasCar", file);
+        const AmigaPicture *p = amiga_picture(name);
         if (!p || p->w != W || p->h != H) return false;
         for (int i = 0; i < W * H; i++) {
             is_car[i] = p->index[i] != 0;
@@ -472,6 +475,7 @@ bool td2_station(s32 score, int seconds)
     wait_ns(1500000000ull);                                /* the station first; a key: straight to the figures */
     figures(score, seconds, false);
     wait_key();
+    enh_keep_off();
     close_scene();
     return true;
 }

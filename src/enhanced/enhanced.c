@@ -34,9 +34,11 @@
 #include "../audi.h"
 #include "../log_truck_ega.h"
 #include "../scenery.h"
+#include "../td2_cars.h"
 #include "../host.h"
 #include "../symbols.h"
 #include "../game/game.h"
+#include "../game/flow.h"
 #include "../game/sim_amiga.h"
 #include "../platform/gfx.h"
 
@@ -584,8 +586,8 @@ static u32 cliff_tab[ZLUT_N];              /* cliff colour per haze step */
 typedef struct { double x, y, hw, wr, px; } Hole;          /* the middle of the road there; px: 180 / Z */
 static _Thread_local const Hole *hole;
 
-#define TUN_H     60.0              /* the tunnel's height, road Y units (the driver's eye is 12 up) */
-#define TUN_BEND  36.0              /* above this its walls lean in, to TUN_TOP of their distance at the ceiling */
+#define TUN_H     76.0              /* the tunnel's height, road Y units (the driver's eye is 12 up, the lorry with logs 67 high) */
+#define TUN_BEND  50.0              /* above this its walls lean in, to TUN_TOP of their distance at the ceiling */
 #define TUN_TOP   0.72
 #define TUN_LAMPS 8                 /* a lamp every so many road units */
 #define TUN_FRAME 9.0               /* the concrete around the portal, road Y units */
@@ -795,6 +797,16 @@ static double cliff_lean = CLIFF_LEAN;      /* AMIGA cliffs: the slant of clf0 *
 /* The outer edge of the shoulder on the left (dir < 0) or the right. */
 static double road_edge(const Row *r, int dir) { return dir < 0 ? r->sx - 1.25 * r->hw : r->sx + (r->wr + 0.25) * r->hw; }
 
+/* The columns of a scanline that show the inside of a tunnel: nothing outside it is drawn there. */
+static void hole_cols(double y, int *c0, int *c1)
+{
+    double x0, x1;
+    *c0 = *c1 = 0;
+    if (!hole || !hole_span(hole, y, 0, &x0, &x1)) return;
+    *c0 = ss_col(x0);
+    *c1 = ss_col(x1);
+}
+
 /* Rock of a limited height ha (at a) to hb: like cliff_face up to there, and the ground behind it rises in steps. Also
  * all rock on the left, where ROCK_HIGH ends above the window. */
 static void low_rock(const Row *a, const Row *b, int dir, double ha, double hb, bool nearest, int b0, int b1)
@@ -817,10 +829,12 @@ static void low_rock(const Row *a, const Row *b, int dir, double ha, double hb, 
         int c0 = ss_col(x0 < -9 ? -9 : x0), c1 = ss_col(x1 > 329 ? 329 : x1);
         if (c0 < 0) c0 = 0;
         if (c1 > RW) c1 = RW;
+        int h0, h1;
+        hole_cols(yc, &h0, &h1);
         const float *pz = zbuf + (size_t)r * RW;
         double dx = xb - xa;
         for (int c = c0; c < c1; c++) {
-            if (pz[c] != Z_INF) continue;
+            if (pz[c] != Z_INF || (c >= h0 && c < h1)) continue;
             double t = fabs(dx) < 1e-9 ? 1 : ((c + 0.5) / Q - xa) / dx;
             if (t < 0 && !nearest) t = 1;                       /* outwards: the step at b */
             t = t < 0 ? 0 : t > 1 ? 1 : t;
@@ -915,6 +929,8 @@ static void drop_side(const Row *a, const Row *b, int dir, int b0, int b1)
         xb -= dir * jag_at(jag, hb);
         if (row_full(r)) continue;
         const float *pz = zbuf + (size_t)r * RW;
+        int h0, h1;
+        hole_cols(yc, &h0, &h1);
         /* rim: vertical, between the unslanted edge points */
         double dx = bx - ax;
         if (rim) {
@@ -922,7 +938,7 @@ static void drop_side(const Row *a, const Row *b, int dir, int b0, int b1)
             if (c0 < 0) c0 = 0;
             if (c1 > RW) c1 = RW;
             for (int c = c0; c < c1; c++) {
-                if (pz[c] != Z_INF) continue;
+                if (pz[c] != Z_INF || (c >= h0 && c < h1)) continue;
                 double t = ((c + 0.5) / Q - ax) / dx;
                 double foot = a->sy + (b->sy - a->sy) * t;
                 double z = 1.0 / (iza + (izb - iza) * t);
@@ -938,7 +954,7 @@ static void drop_side(const Row *a, const Row *b, int dir, int b0, int b1)
         if (c0 < 0) c0 = 0;
         if (c1 > RW) c1 = RW;
         for (int c = c0; c < c1; c++) {
-            if (pz[c] != Z_INF) continue;
+            if (pz[c] != Z_INF || (c >= h0 && c < h1)) continue;
             double t = ((c + 0.5) / Q - xa) / dx;
             t = t < 0 ? 0 : t > 1 ? 1 : t;
             double foot = a->sy + (b->sy - a->sy) * t;
@@ -1083,6 +1099,21 @@ static void tunnel_portal(const Row *p, const Hole *h, const u8 side[2], int b0,
             double n = noise2((x - p->sx) / p->hw * 5.0, up / p->hw * 9.0, 77);   /* strata, fixed to the rock */
             put(r, c, blend(rock, 0x2A1A10, (float)(n > 0.55 ? (n - 0.55) * 0.5 : 0)), 2, zf);
         }
+    }
+}
+
+/* The mountain around a tunnel from outside, where the road in it bends out from behind the portal: on a side without a
+ * cliff the rock stands at the road's edge and leans back over the tunnel; below it the hillside goes down. */
+static void tunnel_outside(const Row *a, const Row *b, int b0, int b1)
+{
+    for (int d = 0; d < 2; d++) {
+        if (b->side[d] == SIDE_ROCK) continue;
+        int dir = d ? 1 : -1;
+        Row n = *a, f = *b;                                /* low_rock's edge on the other side comes to lie on this one */
+        n.sx += road_edge(a, dir) - road_edge(a, -dir);
+        f.sx += road_edge(b, dir) - road_edge(b, -dir);
+        low_rock(&n, &f, -dir, ROCK_HIGH, ROCK_HIGH, false, b0, b1);
+        if (b->side[d] == SIDE_DROP) drop_side(a, b, dir, b0, b1);
     }
 }
 
@@ -1448,6 +1479,7 @@ static void draw_road(int b0, int b1)
             in = true;
             road_surface(a, b, b->cnt, (u16)(base_pos + i), cliff_colour, b0, b1);
             tunnel_shell(a, b, (u16)(base_pos + i), b0, b1);
+            if (hole) tunnel_outside(a, b, b0, b1);        /* else the car is in it */
             continue;
         }
         in = false;
@@ -3136,9 +3168,67 @@ static void draw_cracks(u32 *px, int k)
     }
 }
 
+/* The last picture of the drive (enhanced.h). */
+#define KEEP_FADE_NS 700000000ull
+static u32 *kept;                                         /* OW x OH */
+static int keep_k;                                        /* its scale; 0: none */
+static bool keep_mask;
+static uint64_t keep_fade_from;
+
+void enh_keep_off(void)
+{
+    if (keep_k) dirty = true;
+    keep_k = 0;
+}
+
+void enh_keep(void)
+{
+    enh_keep_off();
+    if (!active) return;
+    u32 *p = realloc(kept, (size_t)OW * (size_t)(200 * OK) * sizeof *kept);
+    if (!p) return;
+    kept = p;
+    dirty = true;
+    if (!gfx_compose(kept)) return;
+    keep_k = OK;
+    keep_mask = false;
+    keep_fade_from = 0;
+}
+
+void enh_keep_dissolve(void)
+{
+    if (!keep_k) return;
+    gfx_clear_screen(15);
+    keep_mask = true;
+}
+
+void enh_keep_fade(void) { keep_fade_from = host_time_ns(); }
+bool enh_keep_dark(void) { return !keep_k || host_time_ns() - keep_fade_from >= KEEP_FADE_NS; }
+
+static void keep_draw(u32 *px)
+{
+    u32 left = 256;
+    if (keep_fade_from) {
+        uint64_t t = host_time_ns() - keep_fade_from;
+        left = t >= KEEP_FADE_NS ? 0 : (u32)(256 - t * 256 / KEEP_FADE_NS);
+    }
+    for (int y = 0; y < 200; y++)
+        for (int x = 0; x < 320; x++) {
+            int b = y * 40 + (x >> 3);
+            if (keep_mask && !(gfx_ega_plane(0)[b] & gfx_ega_plane(1)[b] & gfx_ega_plane(2)[b] & gfx_ega_plane(3)[b] & 0x80 >> (x & 7))) continue;
+            for (int j = 0; j < keep_k; j++) {
+                size_t at = (size_t)(y * keep_k + j) * (size_t)(320 * keep_k) + (size_t)(x * keep_k);
+                for (int i = 0; i < keep_k; i++) {
+                    u32 c = kept[at + (size_t)i];
+                    px[at + (size_t)i] = ((c & 0xFF00FF) * left >> 8 & 0xFF00FF) | ((c & 0xFF00) * left >> 8 & 0xFF00);
+                }
+            }
+        }
+}
+
 static bool ov_dirty(void)
 {
-    bool d = dirty;
+    bool d = dirty || (keep_k && keep_fade_from);
     dirty = false;
     return d;
 }
@@ -3236,6 +3326,7 @@ static void bugs_step(void)
 
 static void ov_draw(u32 *px, int k)
 {
+    if (keep_k && keep_k == k) { keep_draw(px); return; }
     if (!active || k != OK) return;
     uint64_t t0 = host_time_ns();
     const u32 *hood = hood_layer();
@@ -3295,6 +3386,7 @@ static void crash_clear(void)
 {
     ncracks = 0;
     hood_clear();
+    amiga_dash_dent(false);
     fall_x = fall_y = fall_ahead = fall_pitch = 0;
 }
 
@@ -3302,7 +3394,8 @@ static void crash_clear(void)
 static int hood_car(void)
 {
     static const char FIRST[] = "clprvx";                  /* counta, lotus, p911t, rossa, vette, xj220 */
-    const char *n = (const char *)mp(DGROUP, DSW((u16)(DS_g_carNames + DSS(DS_g_selectedCar) * 2)));
+    const char *n = flow_car_name(DSS(DS_g_selectedCar));
+    if (td2_car_index(n) >= 0) return TD2_HOOD + td2_car_index(n);
     const char *p = *n ? strchr(FIRST, *n | 0x20) : NULL;
     return p ? (int)(p - FIRST) : 3;
 }
@@ -3314,6 +3407,7 @@ static const u8 AMIGA_DASH_ROW[6] = { 112, 111, 115, 111, 108, 110 };
 
 void enh_stage_begin(void)
 {
+    enh_keep_off();
     cache_clear();
     amimg_clear();
     amiga_art_load();
@@ -3336,7 +3430,8 @@ void enh_stage_begin(void)
     emu_next_ns = 0;
     track_reset();
     crash_clear();
-    hood_flat(hood_car(), dash, dash ? AMIGA_DASH_ROW[hood_car()] : WIN_Y1, WIN_Y1);
+    if (hood_car() >= TD2_HOOD && dash) hood_flat_off();   /* it is in the cockpit's pictures */
+    else hood_flat(hood_car(), dash, dash ? AMIGA_DASH_ROW[hood_car()] : WIN_Y1, WIN_Y1);
     memset(fades, 0, sizeof fades);
     bugs_clear();
     own_seed ^= (u32)host_time_ns();
@@ -3511,7 +3606,11 @@ void enh_crash_sequence(void)
         draw_buffer_overlays();
         present_road_buffer();
         update_cover();
-        if (!blown && !down && set < 3)                    /* the bonnet folds up in the first three frames */
+        if (hood_car() >= TD2_HOOD) {                      /* there after a fall as well, at once */
+            if (!blown && amiga_dash_active()) amiga_dash_dent(true);
+            else if (!blown && set == 0) hood_make(hood_car(), false, false, 1, WIN_Y1);
+        }
+        else if (!blown && !down && set < 3)                                  /* the bonnet folds up in the first three frames */
             hood_make(hood_car(), amiga_dash_active(), DSS(DS_car_x) > 0, (set + 1) / 3.0, WIN_Y1);
         dirty = true;
     }

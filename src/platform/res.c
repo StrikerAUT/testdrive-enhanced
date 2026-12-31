@@ -6,11 +6,10 @@
 #include <stdarg.h>
 #include <stdio.h>
 
+#include "../gamefile.h"
 #include "../host.h"
 #include "../symbols.h"
 #include "timer.h"
-
-/* host_game_path() returns SDL-allocated memory; declared here so this file does not include SDL. */
 
 /* ---- DGROUP state of the unpacker without a symbol of its own */
 #define DS_lzw_offset      0x69A2   /* bit offset in the code buffer */
@@ -34,7 +33,7 @@
 #define BUF_SLOTS       8
 
 /* ---- host-side scratch (the original keeps these in the CRT near heap / a DOS handle) */
-static FILE *pack_file;
+static GameFile *pack_file;
 static u8 pack_inbuf[0x400];             /* malloc(0x400), DS:7F3E; the cursor equals DS:8096 */
 static u8 lzw_tab[0x438B];               /* malloc(0x438B), DS:6A3C: prefix +0, suffix +0x2000, stack +0x3000 */
 #define LZW_SUFFIX 0x2000
@@ -188,23 +187,14 @@ FarPtr load_archive(const char *fname, u16 reserve)
     return a;
 }
 
-static FILE *open_game_file(const char *fname)
-{
-    char *path = host_game_path(fname, false);
-    if (!path) return NULL;
-    FILE *f = fopen(path, "rb");
-    host_free(path);
-    return f;
-}
-
 /* Reads n bytes into mem[] at seg:0 (clamped to mem[]); returns false on a read error. */
-static bool read_into_mem(FILE *f, u16 seg, u16 n)
+static bool read_into_mem(GameFile *f, u16 seg, u16 n)
 {
     u32 l = lin(seg, 0);
     u32 room = l < MEM_SIZE ? MEM_SIZE - l : 0;
     size_t want = n < room ? n : room;
-    size_t got = fread(mem + l, 1, want, f);
-    return !(got < want && ferror(f));
+    game_read(mem + l, want, f);
+    return true;
 }
 
 /* 0x78A5 load_raw_archive (tdsnd.snd) */
@@ -214,28 +204,28 @@ FarPtr load_raw_archive(const char *fname, u16 reserve)
     if (seg) return far_make(seg, 0);
 
     u8 hdr[4] = { 0 };
-    FILE *f = open_game_file(fname);
+    GameFile *f = game_open(fname);
     if (!f) goto err;
-    size_t n = fread(hdr, 1, 4, f);
-    fclose(f);
+    size_t n = game_read(hdr, 4, f);
+    game_close(f);
     if (n == 0) goto err;                               /* CF or AX == 0 */
 
     u32 size = (u32)hdr[0] | (u32)hdr[1] << 8 | (u32)hdr[2] << 16 | (u32)hdr[3] << 24;
     u16 paras = (u16)((u16)(size >> 4) + 1);
     seg = cache_alloc(fname, paras, reserve);
 
-    f = open_game_file(fname);
+    f = game_open(fname);
     if (!f) goto err;
     u16 chunks = (u16)(size >> 14);                     /* high word of size << 2 */
     u16 rest = (u16)size;
     u16 ds = seg;
     while ((s16)--chunks >= 0) {
-        if (!read_into_mem(f, ds, 0x4000)) { fclose(f); goto err; }
+        if (!read_into_mem(f, ds, 0x4000)) { game_close(f); goto err; }
         rest = (u16)(rest - 0x4000);
         ds = (u16)(ds + 0x400);
     }
-    if (!read_into_mem(f, ds, rest)) { fclose(f); goto err; }
-    fclose(f);
+    if (!read_into_mem(f, ds, rest)) { game_close(f); goto err; }
+    game_close(f);
     archive_relocate(seg, 0);
     return far_make(seg, 0);
 
@@ -250,7 +240,7 @@ static u16 pack_getc(void)
     if (DSL(DS_packed_left) == 0) return 0xFFFF;
     DSL(DS_packed_left)--;
     if ((s16)DSW(DS_pack_inpos) >= 0x400) {
-        if (pack_file) (void)fread(pack_inbuf, 1, 0x400, pack_file);   /* short read leaves stale bytes */
+        if (pack_file) (void)game_read(pack_inbuf, 0x400, pack_file);   /* short read leaves stale bytes */
         DSW(DS_pack_inpos) = 0;
     }
     u8 c = pack_inbuf[DSW(DS_pack_inpos) & 0x3FF];
@@ -448,9 +438,9 @@ FarPtr load_packed_archive(const char *fname, u16 reserve)
 
     /* PORT: MSC open() returns -1 for a missing file and the original only tests for 0 ("%s FILE OPEN
      * ERROR" is unreachable), so the failure surfaces as the short header read below. */
-    pack_file = open_game_file(fname);
+    pack_file = game_open(fname);
     u8 h[16];
-    size_t n = pack_file ? fread(h, 1, 16, pack_file) : 0;
+    size_t n = pack_file ? game_read(h, 16, pack_file) : 0;
     if (n != 16) fatal(ds_str(0x693A), fname);          /* "%s FILE READ ERROR\n" */
     u32 packed   = (u32)h[4] | (u32)h[5] << 8 | (u32)h[6] << 16 | (u32)h[7] << 24;
     u32 unpacked = (u32)h[8] | (u32)h[9] << 8 | (u32)h[10] << 16 | (u32)h[11] << 24;
@@ -475,11 +465,11 @@ FarPtr load_packed_archive(const char *fname, u16 reserve)
     case 4: huff_read_tree(); while ((c = huff_decode()) != 0xFFFF) rle90_out((u8)c); break;
     case 8: lzw_decompress(); break;
     default:
-        fclose(pack_file);
+        game_close(pack_file);
         pack_file = NULL;
         fatal(ds_str(0x696A), method);                  /* "UNKNOWN PACK MODE %d\n" */
     }
-    fclose(pack_file);
+    game_close(pack_file);
     pack_file = NULL;
     if (DSL(DS_out_count) != DSL(DS_unpacked_len))
         fatal(ds_str(0x6980), (unsigned)(u16)DSL(DS_out_count));   /* "%x UNPACKED SIZE ERROR\n" (low word) */

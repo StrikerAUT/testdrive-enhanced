@@ -227,7 +227,7 @@ void stage_results(s16 car, s32 avgSpeed, s16 secs, s32 score, s16 limit)
     SETD16(D_g_lives, (u16)(D16(D_g_lives) + 2));
     SETD16(D_g_quitSeen, 0);
 
-    amem_cstr(rd32(DADDR(D_g_carNames) + 4u * (u32)(u16)car), name, sizeof name);
+    amem_cstr(amiga_car_name(car), name, sizeof name);
     snprintf(path, sizeof path, "%sgas", name);         /* '%sgas' 0x14970: Cars/<car>Gas */
     load_file(path);
     APTR back = D32(D_g_backView);

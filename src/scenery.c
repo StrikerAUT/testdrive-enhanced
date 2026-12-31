@@ -826,6 +826,10 @@ const Scenery *scenery_at(u16 pos)
         double least = 0.35 + s.img->w * s.size / 2;
         if (s.out < least) s.out = least;
     }
+    if (s.dir > 0 && s.out >= 0 && course_width(pos) > 1) {                         /* no branches over a passing lane */
+        double least = (s.img->hx + 1) * s.size;
+        if (s.out < least) s.out = least;
+    }
     return &s;
 }
 

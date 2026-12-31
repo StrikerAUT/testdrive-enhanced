@@ -72,7 +72,7 @@ static u32 amem_strlen(APTR s)                           /* strlen 0x16F80 */
 /* The car path of car `idx`: g_carNames[idx] (D:2E66) points into the Cars.txt buffer. */
 static void car_path(s16 idx, char *dst, size_t n)
 {
-    amem_cstr(rd32(DADDR(D_g_carNames) + 4u * (u32)(u16)idx), dst, n);
+    amem_cstr(amiga_car_name(idx), dst, n);
 }
 
 /* Aztec `sscanf(s, "%ld", &v)`: white space, an optional sign, decimal digits. Returns 0 when there is no
@@ -336,7 +336,7 @@ void scores_enter_name(s32 score, s16 car, APTR names, APTR scores, APTR cars)
     }
     amem_put_cstr(names + HS_RECORD * (u32)(u16)i, name);
     wr32(scores + 4u * (u32)(u16)i, (u32)score);
-    amem_strcpy(cars + HS_RECORD * (u32)(u16)i, rd32(DADDR(D_g_carNames) + 4u * (u32)(u16)car));
+    amem_strcpy(cars + HS_RECORD * (u32)(u16)i, amiga_car_name(car));
 
     u32 t = ticks() + 0x3C;                              /* 60 VBL = 1 s to read the name back */
     do {

@@ -5,6 +5,9 @@
 #include "../amem.h"
 
 void sfx_load_drive(void);               /* 0x26B7A */
+/* ENH: the engine of this car ("cars/t2f40"): Test Drive II has a sample and a turbo sample for each of its cars; the
+ * others have the two of sfx_load_drive. Between the drives only. */
+void sfx_drive_car(const char *car);
 void sfx_free_drive(void);               /* 0x26C02 */
 void radar_beep(void);                   /* 0x26C50 */
 void engine_sound_start(void);           /* 0x26C70 */

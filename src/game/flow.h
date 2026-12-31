@@ -9,8 +9,8 @@
 /* DS:7F1A offscreen page descriptor, and the sprite it describes ("*g_offscreenPage": hdr_off:plane_seg0). */
 static inline FarPtr flow_page_desc(void)   { return far_rd(DGROUP, DS_page_buf_desc); }
 static inline FarPtr flow_page_sprite(void) { FarPtr d = flow_page_desc(); return far_rd(d.seg, d.off); }
-/* g_carNames[idx] (near char* table DS:78F2 into DS:7F64). */
-static inline char  *flow_car_name(int idx) { return DSTR(DSW(DS_g_carNames + (u16)(idx * 2))); }
+/* g_carNames[idx] (near char* table DS:78F2 into DS:7F64); ENH: and the added cars. */
+char *flow_car_name(int idx);
 
 /* ---- MSC text-mode stdio emulation over a whole file read in binary mode (CR LF -> LF, ^Z = EOF). */
 typedef struct { unsigned char *data; size_t len, pos; } FlowText;

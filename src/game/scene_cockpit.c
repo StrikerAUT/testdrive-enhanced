@@ -2,7 +2,9 @@
  * Port of TDEGA image 0x351A..0x38EA (port/spec/scene_render.md §4.8). */
 #include "scene.h"
 #include "flow.h"
+#include "../platform/res.h"
 #include "../platform/timer.h"
+#include "../td2_cars.h"
 
 /* 0x38CD draw_digit (BL = digit, DX = screen x): OR blit DIGITS[BL] at (x - inst_x, 0x20). */
 static void draw_digit(u8 bl, u16 dx)
@@ -111,6 +113,13 @@ void draw_dashboard_dynamic(void)
         u16 ax = DSW(0x269D);                                               /* car wheel y */
         ax = (u16)((ax & 0xFF00) | (u8)((u8)ax - DSB((u16)(DS_wheel_cos90 + k))));
         dx = (u16)(dx + DSW(0x269B));                                       /* car wheel x */
+        int td2 = td2_car_index(flow_car_name(DSS(DS_g_selectedCar)));      /* ENH: these have the places in a table */
+        if (td2 >= 0) {
+            int mx = dx, my = ax;
+            td2_car_marker(td2, DSS(DS_steer_angle), &mx, &my);
+            dx = (u16)mx;
+            ax = (u16)my;
+        }
 
         u16 sy = (u16)(ax - 2);
         u16 sx = (u16)((u16)(dx - 2) & 0xFFF8);
@@ -147,7 +156,15 @@ void draw_dashboard_dynamic(void)
         ax &= 0xFF;
         ax = (u16)(ax - DSW(DS_inst_x));
         by = (u16)(by - DSW(DS_inst_y));
-        gfx_draw_line((s16)DSW(DS_speedo_pivot), (s16)DSW(DS_speedo_pivot + 2), (s16)ax, (s16)by, 0xFF);
+        int td2 = td2_car_index(flow_car_name(DSS(DS_g_selectedCar)));
+        if (td2 >= 0 && td2_car_digits(td2)) {                              /* ENH: a number, at these places of `inst` */
+            u8 mph = DSB(DS_g_carSpeedFixed + 1);
+            for (int i = 0, div = 100; i < 3; i++, div /= 10) {
+                char name[5];
+                snprintf(name, sizeof name, "dgt%c", (char)('0' + mph / div % 10));
+                if (mph >= div || div == 1) blit_or_raw(res_find(far_rd(DGROUP, DS_g_carArchive), name), (s16)(44 + 10 * i), 9);
+            }
+        } else gfx_draw_line((s16)DSW(DS_speedo_pivot), (s16)DSW(DS_speedo_pivot + 2), (s16)ax, (s16)by, 0xFF);
 
         bx = DSW(DS_rpm);
         if (!(bx < DSW(DS_car_rpm_limit))) bx = DSW(DS_car_rpm_limit);

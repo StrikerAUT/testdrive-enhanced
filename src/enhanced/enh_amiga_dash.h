@@ -7,6 +7,8 @@
 bool amiga_dash_begin(void);
 void amiga_dash_end(void);
 bool amiga_dash_active(void);
+/* A car of Test Drive II: its dented bonnet instead of the whole one, until it is put back. */
+void amiga_dash_dent(bool on);
 /* The cockpit over rows 0..199, ARGB (alpha 0 = the road view shows), recomposed from the game's state. */
 const u32 *amiga_dash_layer(void);
 
