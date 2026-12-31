@@ -241,12 +241,36 @@ static void grab(u32 *to)
     }
 }
 
+/* The showroom has the same car on black, `show`: what has a colour there is the car, and of the rest only black, its
+ * tyres and shadow, is not the station. The two pictures lie some rows and columns apart. */
+static void compare_showroom(const u32 *show)
+{
+    int most = 0, all = 0, dx = 0, dy = 0;
+    for (int p = 0; p < W * H; p++) all += show[p] != 0;
+    for (int v = 40; v <= 120; v++)
+        for (int u = -40; u <= 40; u++) {
+            int same = 0;
+            for (int y = 0; y < H - v; y += 3)
+                for (int x = 0; x < W; x++)
+                    if (show[y * W + x] && x + u >= 0 && x + u < W) same += car[(y + v) * W + x + u] == show[y * W + x];
+            if (same > most) { most = same; dx = u; dy = v; }
+        }
+    if (most * 3 < all * 9 / 10) return;                   /* another picture */
+    for (int y = 0; y < H; y++)
+        for (int x = 0; x < W; x++) {
+            int p = y * W + x, i = x - dx, j = y - dy;
+            u32 c = i >= 0 && i < W && j >= 0 ? show[j * W + i] : 0;
+            is_car[p] = c || (is_car[p] && !car[p]);
+            if (c) car[p] = c;
+        }
+}
+
 /* The PC's station has a black hole behind the cars, which each of them fills. */
 static void pc_car(const char *name)
 {
-    static u32 bare[W * H];
+    static u32 bare[W * H], show[W * H];
     static bool back[W * H], hole[W * H];
-    char file[30], gas[5] = "gas ", gcar[5] = "gcar", gmsk[5] = "gmsk";
+    char file[30], gas[5] = "gas ", gcar[5] = "gcar", gmsk[5] = "gmsk", side[5] = "car ";
     gfx_select_target(gfx_screen_desc());
     gfx_set_clip(gfx_screen_desc(), 0, 0x28, 0, H);
     gfx_clear_screen(0);
@@ -254,13 +278,22 @@ static void pc_car(const char *name)
     grab(bare);
     snprintf(file, sizeof file, "%ssb.pes", name);
     FarPtr sb = load_archive(file, 0x109A);
-    if (xj220_is(name) || td2_car_index(name) >= 0) {
-        blit_and_own(res_find(sb, gmsk));
-        blit_or_own(res_find(sb, gcar));
-    } else {
-        blit_copy_own(res_find(sb, gcar));
+    if (xj220_is(name) || td2_car_index(name) >= 0) {      /* their masks say it: what looks the same on black and on white */
+        for (int k = 0; k < 2; k++) {
+            gfx_clear_screen(k ? 15 : 0);
+            blit_and_own(res_find(sb, gmsk));
+            blit_or_own(res_find(sb, gcar));
+            grab(k ? car : bare);
+        }
+        for (int p = 0; p < W * H; p++) is_car[p] = car[p] == bare[p];
+        gfx_clear_screen(0);
+        return;
     }
+    blit_copy_own(res_find(sb, gcar));
     grab(car);
+    gfx_clear_screen(0);
+    blit_copy_own(res_find(sb, side));
+    grab(show);
     gfx_clear_screen(0);
     memset(hole, 0, sizeof hole);
     for (int y = 100; y < 172; y++)
@@ -271,54 +304,53 @@ static void pc_car(const char *name)
         }
     for (int p = 0; p < W * H; p++) back[p] = car[p] == bare[p] && !hole[p];
     cut_out(back, 176);
+    compare_showroom(show);
 }
 
-static u32 picture_rgb(const AmigaPicture *p, int i)
+/* The largest piece of is_car, its corners touching: the name of the car above it goes. */
+static void largest_piece(void)
 {
-    return amiga_rgb((p->split > 0 && i / W >= p->split ? p->palette2 : p->palette)[p->index[i] & 31]) & 0xFFFFFF;
+    static int piece[W * H], todo[W * H];
+    int best = 0, most = 0, pieces = 0;
+    memset(piece, 0, sizeof piece);
+    for (int s = 0; s < W * H; s++) {
+        if (!is_car[s] || piece[s]) continue;
+        int n = 0, size = 0;
+        piece[s] = ++pieces;
+        todo[n++] = s;
+        while (n) {
+            int p = todo[--n], x = p % W, y = p / W;
+            size++;
+            for (int d = 0; d < 9; d++) {
+                int u = x + d % 3 - 1, v = y + d / 3 - 1, q = v * W + u;
+                if (u < 0 || u >= W || v < 0 || v >= H || !is_car[q] || piece[q]) continue;
+                piece[q] = pieces;
+                todo[n++] = q;
+            }
+        }
+        if (size > most) { most = size; best = pieces; }
+    }
+    for (int p = 0; p < W * H; p++) is_car[p] = best && piece[p] == best;
 }
 
-static bool alike(u32 a, u32 b, int most)
-{
-    for (int k = 0; k < 24; k += 8)
-        if (abs((int)(a >> k & 255) - (int)(b >> k & 255)) > most) return false;
-    return true;
-}
-
-/* The Amiga has a whole picture for each car: the station is what one also shows with another car. */
+/* An added car has a picture of its own, on nothing. The others stand in the showroom as they do at their petrol
+ * station, but in front of three plain blues, which are also all that the picture's sides show. */
 static bool amiga_car(int number)
 {
-    static const char *const CARS[5] = { "cars/RossaGas", "cars/P911tGas", "cars/LotusGas", "cars/CountachGas", "cars/VetteGas" };
-    static bool back[W * H];
     const char *file = amiga_car_file(number);
     char name[48];
-    if (xj220_is(file) || td2_car_index(file) >= 0) {      /* a picture of its own, on nothing */
-        SDL_snprintf(name, sizeof name, "%sGasCar", file);
-        const AmigaPicture *p = amiga_picture(name);
-        if (!p || p->w != W || p->h != H) return false;
-        for (int i = 0; i < W * H; i++) {
-            is_car[i] = p->index[i] != 0;
-            car[i] = amiga_rgb(p->palette[p->index[i] & 31]) & 0xFFFFFF;
-        }
-        return true;
-    }
-    SDL_snprintf(name, sizeof name, "%sGas", file);
-    const AmigaPicture *own = amiga_picture(name), *other[5];
-    int n = 0;
-    if (!own || own->w != W || own->h != H) return false;
-    for (int k = 0; k < 5; k++) {
-        const AmigaPicture *p = SDL_strcasecmp(name, CARS[k]) ? amiga_picture(CARS[k]) : NULL;
-        if (p && p->w == W && p->h == H) other[n++] = p;
-    }
-    if (n < 3) return false;
-    int most = SDL_strcasecmp(name, "cars/P911tGas") ? 0 : 40;   /* its station has slightly different colours */
+    bool added = xj220_is(file) || td2_car_index(file) >= 0, back[32] = { added };
+    SDL_snprintf(name, sizeof name, added ? "%sGasCar" : "%s.ST", file);
+    const AmigaPicture *p = amiga_picture(name);
+    if (!p || p->w != W || p->h != H) return false;
+    int end = W * H;                                       /* the showroom's picture ends where only colour 0 follows */
+    while (end > 0 && !p->index[end - 1]) end--;
+    for (int i = 0; i < end && !added; i++) if (i % W < 4 || i % W >= W - 4) back[p->index[i] & 31] = true;
     for (int i = 0; i < W * H; i++) {
-        car[i] = picture_rgb(own, i);
-        int same = 0, sum = (int)((car[i] >> 16) + (car[i] >> 8 & 255) + (car[i] & 255));
-        for (int k = 0; k < n; k++) same += alike(car[i], picture_rgb(other[k], i), most);
-        back[i] = same >= (sum < 150 ? 3 : 1);             /* tyres and shadows are black with every car */
+        is_car[i] = i < end && !back[p->index[i] & 31];
+        car[i] = amiga_rgb(p->palette[p->index[i] & 31]) & 0xFFFFFF;
     }
-    cut_out(back, 183);
+    if (!added) largest_piece();
     return true;
 }
 
