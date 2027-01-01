@@ -10,6 +10,7 @@
  * made here, in the paint of those pictures. */
 #include "enh_hood.h"
 #include "../td2_cars.h"
+#include "opel_hood.h"
 
 #include <math.h>
 #include <string.h>
@@ -26,7 +27,7 @@ static const u32 AMIGA_RAMP[RAMPS][SHADES] = {                 /* dark to light 
     { 0x330000, 0x660000, 0x881100, 0xAA1111, 0xBB2211, 0xDD5544, 0xFFBBAA },   /* Testarossa: red */
     { 0x330000, 0x660000, 0x881100, 0xBB1111, 0xEE2222, 0xFF5544, 0xFF9988 },   /* Corvette: red */
     { 0x222222, 0x444455, 0x666677, 0x888899, 0xAAAABB, 0xCCCCDD, 0xFFFFFF },   /* XJ220: silver */
-    { 0x222233, 0x666677, 0xAAAABB, 0xBBBBCC, 0xDDDDEE, 0xEEEEFF, 0xFFFFFF },   /* Test Drive II: white */
+    { 0x222233, 0x666677, 0xAAAABB, 0xBBBBCC, 0xDDDDEE, 0xEEEEFF, 0xFFFFFF },   /* Opel GT, Test Drive II: white */
     { 0x000000, 0x111122, 0x222233, 0x333344, 0x444455, 0x666677, 0x9999AA },   /* black */
     { 0x663300, 0xAA6600, 0xDD9900, 0xFFBB00, 0xFFDD11, 0xFFEE33, 0xFFFFAA },   /* yellow */
     { 0x000044, 0x000088, 0x0000BB, 0x0000EE, 0x2222FF, 0x5555FF, 0xAAAAFF },   /* blue */
@@ -131,7 +132,20 @@ void hood_flat(int car, bool amiga_colours, int base, int bottom)
     static const u8 BAYER[4][4] = { { 0, 8, 2, 10 }, { 12, 4, 14, 6 }, { 3, 11, 1, 9 }, { 15, 7, 13, 5 } };
     if (car < 0 || car >= TD2_HOOD + TD2_CARS) car = 0;
     const u32 *ramp = ramp_of(car, amiga_colours), *stripe = car == TD2_HOOD + TD2_GT500 ? EGA_RAMP[10] : NULL;
-    if (car >= TD2_HOOD) car = TD2[car - TD2_HOOD].shape;
+    bool td2 = car >= TD2_HOOD;                            /* its shape 6 is the Muscle Cars' */
+    if (td2) car = TD2[car - TD2_HOOD].shape;
+    if (car == OPEL_HOOD_CAR && !td2) {                    /* with its wipers (tools/opel_gt_cockpit.py) */
+        memset(flat, 0, sizeof flat);
+        for (int y = base - OPEL_HOOD_H; y < bottom; y++)
+            for (int x = 0; x < 320; x++) {
+                char c = y < base ? OPEL_HOOD[y - base + OPEL_HOOD_H][x] : '1';
+                if (c == '.') continue;
+                flat[y * 320 + x] = 0xFF000000u | (c == 'd' ? (amiga_colours ? 0x222222 : 0) : c == 'l' ? (amiga_colours ? 0x666666 : 0x555555)
+                                                   : ramp[c - '0']);
+            }
+        flat_on = true;
+        return;
+    }
     int edge = !amiga_colours && ramp[SHADES - 1] != 0xFFFFFF ? SHADES - 1 : SHADES - 2;    /* the light on the edge */
     memset(flat, 0, sizeof flat);
     for (int x = 0; x < 320; x++) {
@@ -208,7 +222,7 @@ void hood_make(int car, bool amiga_colours, bool left, double up, int base)
         shown = td2_car_dent(car - TD2_HOOD, layer);
         return;
     }
-    if (car < 0 || car > 5) car = 0;
+    if (car < 0 || car > OPEL_HOOD_CAR) car = 0;
     const u32 *ramp = (amiga_colours ? AMIGA_RAMP : EGA_RAMP)[car];
     P3 p[ROWS][COLS];
     memset(layer, 0, sizeof layer);

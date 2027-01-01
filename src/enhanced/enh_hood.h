@@ -2,9 +2,10 @@
 /* The strip of the bonnet above the dashboard, and the dented bonnet when the car has hit something (enh_hood.c). */
 #include "../types.h"
 
-#define TD2_HOOD 6                           /* the first of Test Drive II's cars, in the order of td2_cars.c */
+#define OPEL_HOOD_CAR 6                      /* the Opel GT */
+#define TD2_HOOD 7                           /* the first of Test Drive II's cars, in the order of td2_cars.c */
 
-/* Makes the picture: car 0..5 (CARS.TXT: Countach, Lotus, Porsche, Testarossa, Corvette, XJ220) in its colours of the
+/* Makes the picture: car 0..6 (CARS.TXT: Countach, Lotus, Porsche, Testarossa, Corvette, XJ220, Opel GT) in its colours of the
  * Amiga or the EGA version, folded up by `up` (0..1) above screen row `base` (the window's lower edge),
  * highest on the left or on the right. Test Drive II's own picture of it comes at once, as there. */
 void hood_make(int car, bool amiga_colours, bool left, double up, int base);

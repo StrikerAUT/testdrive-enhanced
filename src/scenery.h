@@ -29,6 +29,10 @@ const AmigaImage *scenery_car(int n, bool back);
 int  scenery_car_type(int n);
 int  scenery_car_model(int n);
 void scenery_mountain_cars(void);          /* a stage of the mountain road: only its lorry with logs, van and Mercedes */
+/* The policeman at Test Drive II's road blocks, the American one from the player's own copy; picture 0..3: his arm up, before
+ * his face, his chest, down. NULL: none. */
+#define OFFICER_PICS 4
+const AmigaImage *scenery_officer(int i);
 extern const u32 ega_rgb[16];              /* the colours of the EGA, 0xRRGGBB */
 #define SCENERY_LOG_TRUCK 0                /* the model of the lorry with logs */
 #define SCENERY_CATTLE_TRUCK 1             /* that of the cattle lorry, for the European Challenge only */

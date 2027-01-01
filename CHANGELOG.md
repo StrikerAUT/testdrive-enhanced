@@ -1,5 +1,37 @@
 # Changelog
 
+## StrikerAUT build 11 (based on v1.2.0)
+
+- Esc in the car selection goes back to "Choose your road", in the PC and the Amiga version, with the cursor on the course
+  chosen before. In the Amiga version the key did nothing there, in the PC version it asked whether to go back to DOS. Esc
+  while the car drives off in the Amiga's showroom goes back as well.
+- A new car to drive: the Opel GT 1900 of 1973 in its American version, white, in the PC and the Amiga version, on every course. It
+  needs no other game: its files are in `assets/opelgt` beside the program. Its cockpit is drawn to measure, with working
+  gauges, a turning steering wheel and a gate for four gears; its round wings stand on both sides of the bonnet, with the
+  wipers before the windscreen. Showroom with turning headlamps and a data sheet, petrol station, ending, name entry and
+  high-score table have its picture. When it drives off its wheels turn. With Test Drive II there the side window goes
+  down first and shows the driver of its Mustang, read from the player's own copy; without it the window stays closed.
+- The Opel GT has 90 PS (66 kW) at 5100 rpm and takes 10.8 seconds from 0 to 60 mph. Its data sheet has the real top speed of
+  115 mph (185 km/h); on a long straight it gets to 127 mph (205 km/h) in the game.
+- The Opel GT has an engine sound of its own, in the PC and the Amiga version: four cylinders that follow the revs and the gas
+  pedal. The game makes it itself, firing by firing; nothing is recorded. **Opel GT: four-cylinder engine sound** in the
+  launcher or `--no-gt-sound` turns it off; then it sounds like the game's own cars. All other cars sound as before.
+- The road blocks of Test Drive II on its courses, in the PC and the Amiga version: a police car stands at the edge of the road,
+  and a policeman waves the driver there. Who came faster than 50 mph and brakes below 30 rolls up to him, stops and gets a
+  ticket; who drives past has the police behind; who runs into their car is out. They stand where Test Drive II has them, where
+  there was only a radar trap before. In Europe and North Germany every stage has at least one: where there was none, it takes
+  the place of a radar trap. By the sea the coast is wider there, so that their car stands on dry land.
+- In Europe and North Germany the policeman belongs to the police car of his country, in a uniform drawn for this game roughly in
+  its colours of the late 1980s, for both versions. The American one is read from your own copy of Test Drive II.
+- The Opel GT gets away from the police at its top speed, in both versions and on every stage: behind it their cars reach 110 mph.
+  Behind all other cars they are as fast as before.
+- An engine at its highest revs lasts two seconds before it blows, in every car and every gear. It used to blow at once. Until
+  then the car gets no faster; who lets off the gas or changes up in time drives on. After a change down at far too high a
+  speed the engine brakes the car, and lasts no longer than that either. For the cars of Test Drive II the two seconds begin at
+  their red line, where they had three.
+- An Opel GT drives in the traffic of every course, in both versions.
+- The order of the car selection: the Jaguar XJ220 follows the Porsche 959, the Opel GT is the last of the Muscle Cars.
+
 ## StrikerAUT build 10 (based on v1.2.0)
 
 - The twelve cars of Test Drive II to drive, on every course, in the PC and the Amiga version: Ferrari F40, Porsche 959, Corvette
@@ -24,6 +56,16 @@
   picture of the mountain road below it, also on the courses of Test Drive II, the Amiga version the start of the stage.
 - The Amiga's petrol station behind the Jaguar XJ220 has no more streaks beside and below the car, and its second pump is whole.
 - The launcher's About box and file properties name Reinhold Schertler, and the box links to this fork.
+
+Added to build 10 later on the day of its release:
+
+- Cars in the traffic no longer vanish for a moment when another one appears in the distance, and oncoming cars no longer jerk
+  backwards.
+- The cracks in the windscreen stay on the glass. In the Amiga version they ran over the dash, the post and the mirror.
+- The top of the steering wheel is round in the Amiga version.
+- At the petrol stations the cars of Test Drive II have their whole roofs and cut out cleanly. Test Drive II's own station has
+  a wall behind its door and a wider roof.
+- The cracks and tufts of the rock on the left lie on the wall.
 
 ## StrikerAUT build 9 (based on v1.2.0)
 

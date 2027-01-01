@@ -1,2 +1,4 @@
-# The XJ220 game files are data: no line-ending conversion
+# The game files of the added cars and the pictures of the police are data: no line-ending conversion
 assets/xj220/** binary
+assets/opelgt/** binary
+assets/police/** binary

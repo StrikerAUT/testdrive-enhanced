@@ -4,7 +4,7 @@ An enhanced version of the EGA *Test Drive* (1987) by Accolade / Distinctive Sof
 SDL3. The game itself is the faithful C reimplementation from
 [test-drive-sdl3](https://github.com/kylofon/test-drive-sdl3) Parts of the Amiga release can be mixed in through the launcher. It is not an emulator - the original data is not redistributed, and you need to get it yourself.
 
-## This fork: StrikerAUT build 10
+## This fork: StrikerAUT build 11
 
 **Newly created by StrikerAUT.** Like it? Please like and subscribe:
 [PreRetro - Gaming mit Reini und Chrisi](https://www.youtube.com/@preretro-gamingmitreini) on YouTube.
@@ -22,6 +22,10 @@ Based on [kylofon's Test Drive Enhanced](https://github.com/kylofon/testdrive-en
 * A sixth car to drive, the Jaguar XJ220, in the PC and the Amiga version (its files are in `assets/xj220` beside the program).
 * The twelve cars of Test Drive II to drive, if you have that game: see [below](#the-cars-of-test-drive-ii).
 * The four sceneries of Test Drive II to drive, if you have that game: see [below](#the-courses-of-test-drive-ii).
+* The Opel GT 1900 of 1973 to drive, in the PC and the Amiga version (new in build 11; its files are in `assets/opelgt`
+  beside the program).
+* An engine at its highest revs lasts two seconds before it blows, in every car and gear (new in build 11).
+* Esc in the car selection goes back to the choice of the road (new in build 11).
 * A strip of the bonnet in view while driving, in the shape and colour of each car.
 * The Amiga's insects on the windscreen at high speed, and graffiti on the rock face:
   a rare smiley, a snail, a speed camera, a chequered flag and a line of writing on every stage.
@@ -45,8 +49,8 @@ In front of the petrol stations of the mountain road and of Test Drive II's cour
 
 * Each has its own cockpit with working gauges and gear stick, showroom with data sheet and animation, bonnet that is dented
   in a crash, and pictures for the petrol station, the name entry and the high-score table.
-* They drive by Test Drive II's own data: gears, torque, grip and red line. Whoever stays above the red line for about three
-  seconds, or goes far beyond it, blows the engine.
+* They drive by Test Drive II's own data: gears, torque, grip and red line. Whoever stays above the red line for two seconds
+  blows the engine.
 * With the Amiga engine sound each has its own samples from Test Drive II.
 * The PC version shows the pictures of the PC version in the 16 colours of the EGA, the Amiga version those of the Amiga.
 * The Testarossa, the Countach, the Lotus and the Corvette of Test Drive itself stay: Test Drive II's look and drive differently.
@@ -75,6 +79,7 @@ Since build 9. All about them is in
   graffiti, petrol stations and ending, twelve levels and high scores of their own. They need the files of your own copy.
 * The police of six countries in Europe, with their sirens, and a Mercedes-Benz 1320 and an Audi 100 in the traffic, all
   drawn for this game in the colours of the Amiga and in the 16 of the EGA.
+* Its road blocks: a policeman at the roadside waves you over, in Europe in the uniform of his country.
 * You stop at the petrol station yourself, between the two lines, or you lose a life and walk.
 * North Germany is the Northern Germany Challenge, the unofficial fan expansion of the Amiga's Test Drive II by mombasajoe.
   Greetings to mombasajoe, Forum64, a1k.org and the German Amiga Community (GAC)!
@@ -133,7 +138,7 @@ You need the files of the original DOS *Test Drive*. They are not included.
    ├── Test Drive Enhanced.exe  <- the launcher
    ├── testdrive-enhanced.exe   <- the game
    ├── SDL3.dll
-   ├── assets\                  <- the Jaguar XJ220 and the police cars of Europe
+   ├── assets\                  <- the Jaguar XJ220, the Opel GT and the police cars of Europe
    ├── libiconv-2.dll
    └── (the other files from the zip)
    ```
@@ -186,6 +191,7 @@ Or `make run GAME_DIR=Game SCALE=3`.
 | `--frame-rate FPS` | Drawing rate while driving (default 60, `0` = unpaced) |
 | `--sprite-detail max\|auto` | Sprite sizes: `max` (default) the most detailed sprite everywhere, `auto` chosen by distance |
 | `--bios-keys` | Original keyboard behaviour for driving: keys act only through key repeat (see below) |
+| `--no-gt-sound` | The Opel GT's engine sounds like the game's own cars (by default it has a sound of its own) |
 | `--no-rumble` | No tyre rumble at the edge of the road and no thump over the things lying on it, like the original |
 | `--no-siren` | No police siren, like the original (by default the police car sounds one while it chases you) |
 | `--fullscreen` | Start in full screen |
@@ -205,7 +211,7 @@ Alt+Enter toggles fullscreen. The window keeps the 4:3 aspect of a 200-line EGA 
 ## Launcher
 
 `Test Drive Enhanced.exe` starts the game from its window, which shows the game files; under **Game settings** are
-the **Version** (**PC**, or **Amiga** with the Amiga features to mix in), the **Options** (keyboard handling, police siren, resetting the high scores), the
+the **Version** (**PC**, or **Amiga** with the Amiga features to mix in), the **Options** (keyboard handling, police siren, the Opel GT's engine sound, resetting the high scores), the
 **Graphics** (window, resolution, sprite detail, frame rate and the Amiga picture features), the **Amiga
 features** and the **Key bindings**. See [`launcher/README.md`](launcher/README.md).
 
@@ -213,7 +219,8 @@ features** and the **Key bindings**. See [`launcher/README.md`](launcher/README.
 
 * Arrow keys / numeric keypad: steer, accelerate, brake and shift through the gear gate, as in the original.
 * Esc: quit the current drive or menu. P: pause, any key goes on.
-* Choice of courses: Up and Down the course, Left and Right the level of Test Drive II, Enter drives.
+* Choice of courses: Up and Down the course, Left and Right the level of Test Drive II, Enter drives. Esc in the car
+  selection goes back to it.
 * After a crash a box shows the lives left: Space, Enter or a gamepad button (A, B, Start) drives on.
 * Ctrl-J / Ctrl-K: joystick / keyboard control. A connected gamepad acts as the joystick (left stick or
   D-pad, A = fire).
@@ -243,7 +250,7 @@ features** and the **Key bindings**. See [`launcher/README.md`](launcher/README.
 * **Speedometer:** the needle follows the car past 160 mph. The original stops it at 160, although the
   Countach and Testarossa reach about 172 and 175 mph and their dials go to 200.
 * **Timing:** the gear-shift panel close delay and the windscreen crash animation keep the original 8 fps timing.
-  The driving model is unchanged, except for the Corvette's engine and grip and the added cars, the Jaguar XJ220 and those of Test Drive II (see the changelog). For example, the brake does nothing while the tyres are skidding, as in the original.
+  The driving model is unchanged, except for the Corvette's engine and grip and the added cars, the Jaguar XJ220, the Opel GT and those of Test Drive II, and for the two seconds an engine lasts at its highest revs (see the changelog). For example, the brake does nothing while the tyres are skidding, as in the original.
 * **Removed:** copy protection, the TD.EXE launcher password, and Hercules / CGA modes.
 * **Missing SCORES:** starts with an empty table instead of exiting.
 * **Extended-ASCII keys:** ignored instead of crashing.
@@ -283,7 +290,7 @@ Do you enjoy this version? Then please like the videos and subscribe to the YouT
 **[PreRetro - Gaming mit Reini und Chrisi](https://www.youtube.com/@preretro-gamingmitreini)**. It costs nothing and
 means a lot!
 
-Everything new in the StrikerAUT builds (the cars and the courses of Test Drive II, the police of six countries, the Jaguar XJ220,
+Everything new in the StrikerAUT builds (the cars and the courses of Test Drive II, the police of six countries, the Jaguar XJ220, the Opel GT,
 the new traffic and many fixes) comes from StrikerAUT: the ideas, the direction and the test drives, made with the help
 of Claude Code. The basis is Test Drive Enhanced 1.2.0 by kylofon.
 
@@ -292,6 +299,12 @@ of Claude Code. The basis is Test Drive Enhanced 1.2.0 by kylofon.
 The tyres rumble quietly on the gravel just before the car hits the rock or goes over the drop: louder the closer it
 is, faster with its speed. Running over one of the small things on the road gives a dull thump per axle. The game
 generates both sounds itself; `--no-rumble` turns them off.
+
+### The Opel GT's engine
+
+The Opel GT has an engine sound of its own, in the PC and the Amiga version: four cylinders that follow the revs and the gas
+pedal. The game generates it itself. Turn it off with **Game settings > Options > Opel GT: four-cylinder engine sound** in the
+launcher or `--no-gt-sound`; then it sounds like the game's own cars. All other cars keep their sound.
 
 ### Police
 
@@ -307,6 +320,13 @@ In both versions the European Challenge has the police cars of its six countries
 and a siren in the style of each country in the late 1980s. The German one is the police of the Northern Germany
 Challenge as well. They are in `assets/police`, made by `tools/make_police.py`, and for the PC version, in the
 16 colours of the EGA, in `assets/police/ega`, made by `tools/make_police_ega.py`.
+
+On the courses of Test Drive II a policeman now and then stands before his car at the edge of the road and waves you there.
+Were you faster than 50 mph, brake below 30 and you roll up to him and get your ticket, or drive past and have the police behind
+you. In Europe he wears roughly the uniform of his country (`assets/police/officer`, made by `tools/make_police_officers.py`);
+the American one comes from your own copy of Test Drive II.
+
+The Opel GT gets away from the police at its top speed: behind it they reach 110 mph. Behind the other cars they are faster.
 
 ### Amiga engine sound
 

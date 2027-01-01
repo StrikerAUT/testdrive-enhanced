@@ -713,6 +713,31 @@ void scenery_mountain_cars(void)
     free(road.p);
 }
 
+static AmigaImage officer[OFFICER_PICS];
+static const char *const WAVE[OFFICER_PICS] = { "cp7c", "cp7a", "cp7b", "cp7d" };
+
+static void load_pc_officer(void)
+{
+    size_t size = 0;
+    u8 *a = course_td2_file("COP.PES", &size);
+    for (int i = 0; a && i < OFFICER_PICS; i++) {          /* the mask has the same name in small letters */
+        char key[5] = { 'C', 'P', WAVE[i][2], WAVE[i][3], 0 };
+        AmigaImage im = { 0 }, hole = { 0 };
+        u8 *idx = pc_picture(a, size, key, &im), *mask = pc_picture(a, size, WAVE[i], &hole);
+        if (idx && mask && hole.w == im.w && hole.h == im.h && blank(&officer[i], im.w, im.h)) {
+            officer[i].hx = im.hx;
+            officer[i].hy = im.hy - 1;
+            for (int k = 0; k < im.w * im.h; k++)
+                if (!mask[k] || idx[k]) officer[i].px[k] = 0xFF000000u | ega_rgb[idx[k]];
+        }
+        free(idx);
+        free(mask);
+    }
+    SDL_free(a);
+}
+
+const AmigaImage *scenery_officer(int i) { return officer[i].px ? &officer[i] : NULL; }
+
 int scenery_cars(void) { return cars; }
 const AmigaImage *scenery_car(int n, bool back) { return &car[n].im[back]; }
 int scenery_car_type(int n) { return MODEL[car[n].model].type; }
@@ -726,6 +751,7 @@ void scenery_stage_none(void)
     for (int k = 0; k < KINDS - X_STATION; k++) drop(&extra[k]);
     for (int k = 0; k < GRAFFITI; k++) drop(&sprayed[k]);
     drop(&horizon);
+    for (int k = 0; k < OFFICER_PICS; k++) drop(&officer[k]);
     while (cars) { cars--; drop(&car[cars].im[0]); drop(&car[cars].im[1]); }
     loaded = false;
 }
@@ -748,6 +774,7 @@ void scenery_stage_begin(int course, int stage, const u8 *img, int length, int f
     scenery_stage_none();
     if (course < 1 || course > 4 || length > MAX_UNITS) return;
     if (!amiga.vehicles) load_pc_cars(~0);
+    load_pc_officer();
     const char *pre = PREFIX[course];
     SDL_snprintf(name, sizeof name, "roaddata%d", stage);
     File road = read_file(pre, name);
@@ -792,6 +819,12 @@ void scenery_stage_begin(int course, int stage, const u8 *img, int length, int f
     }
     free(shapes.p);
     File signs = read_path("pics", "road.shp");
+    for (int i = 0; amiga.vehicles && signs.p && i < OFFICER_PICS; i++) {
+        AmigaImage im;
+        if (!picture(signs, WAVE[i], pal, -1, &im)) continue;
+        drop(&officer[i]);
+        officer[i] = im;
+    }
     if (signs.p) {
         make_station(signs, pal);
         make_road_sign(signs, "pas4", pal, &extra[X_PASSING - X_STATION]);

@@ -17,3 +17,4 @@ void engine_sound_update(void);          /* 0x26D4E: once per drive frame */
 /* For the DOS game's drive (../adrive.c): the start without its two waits, and the engine's part of the update. */
 void engine_sound_start_loops(void);
 void engine_sound_tone(void);
+extern bool engine_sound_elsewhere;

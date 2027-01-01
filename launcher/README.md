@@ -36,7 +36,7 @@ bindings, with its two columns, is wider (780 DIP). The window's height follows 
   * **Version:** **PC** (the DOS game, enhanced) or **Amiga** (the DOS game with the Amiga features mixed in). The
     main page then shows or hides the row of the Amiga disk.
   * **Options:** **Original keyboard handling** (`--bios-keys`) and **Police siren** (on by default; off:
-    `--no-siren`), and under **High scores** a **Reset** button for each course (`--reset-scores=mountain`, `master`,
+    `--no-siren`), **Opel GT: four-cylinder engine sound** (on by default; off: `--no-gt-sound`), and under **High scores** a **Reset** button for each course (`--reset-scores=mountain`, `master`,
     `california`, `europe`, `germany`) and one for all (`--reset-scores`). They put the tables of the version chosen
     back as they were before the first game.
   * **Graphics:**

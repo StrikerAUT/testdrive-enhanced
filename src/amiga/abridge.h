@@ -17,7 +17,7 @@ void amiga_screens_end(void);
 /* The title sequence (td 0x1AED0). Returns -1 when it ran to the end, 0 when a key or fire stopped it. */
 int amiga_intro(void);
 /* Car selection and showroom (td 0x1B8E6), in attract mode (a 9 s timeout instead of 100 s) when `demo`. Returns
- * the Amiga car index, -1 on the timeout or -2 when Ctrl-R was pressed. */
+ * the Amiga car index, -1 on the timeout or -2 when Esc or Ctrl-R was pressed. */
 int amiga_car_select(bool demo);
 /* "Play again / new car" (td 0x1D5C8). Returns 1 for the same car, 0 for a new one. */
 int amiga_play_again(void);
@@ -57,7 +57,7 @@ u32 amiga_rgb(u16 c12);                    /* 12-bit 0RGB to XRGB8888 */
 const AmigaImage *amiga_image(const char *file, const char *name, const u16 *palette);
 /* An IFF ILBM picture of the disk ("Cars/P911tDash"), or NULL. */
 const AmigaPicture *amiga_picture(const char *file);
-/* The petrol station with the Jaguar XJ220 (../xj220.h) as an ILBM file: the station from the disk's pictures. */
+/* The petrol station with the Jaguar XJ220 (../own_cars.h) as an ILBM file: the station from the disk's pictures. */
 u8 *xj220_gas_picture(const char *name, u32 *size);         /* of an added car, "cars/XJ220" */
 void amiga_images_free(void);
 /* A file of the disk, unpacked, in a malloc'd buffer (free it), or NULL. */
@@ -81,7 +81,7 @@ typedef struct {
     int chirp;             /* AMIGA_CHIRP_*: the wheels spin or lock for a moment */
 } AmigaDriveSound;
 /* Starts the loops for the Amiga car `car` (they fade in). False if the samples are not on the disk. */
-bool amiga_drive_sound_start(int car);
+bool amiga_drive_sound_start(int car, bool own_engine);   /* own_engine: the squeal and the radar only */
 void amiga_drive_sound_tick(const AmigaDriveSound *s);
 void amiga_drive_sound_radar(void);
 /* The engine fades out by itself (2.4 s), like the Amiga's. */

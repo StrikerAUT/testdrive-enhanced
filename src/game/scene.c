@@ -53,6 +53,7 @@ void reset_car_state(void)
     DSB(DS_clock_running) = 0;
     DSB(DS_ending_shown) = 0;
     DSB(DS_cop_state) = 0;
+    sim_block_clear();                                     /* ENH */
     DSB(DS_oncoming_count) = 0;
     DSB(DS_samedir_count) = 0;
     DSB(DS_grind_timer) = 0;
@@ -69,11 +70,13 @@ void reset_car_state(void)
 }
 
 u32 scene_car_id[10];
+RoadBlock scene_block;
 
 /* 0x2013 snapshot_sim_state — §4.1 (also leaves ES = DS for the projection code) */
 void snapshot_sim_state(void)
 {
     memcpy(scene_car_id, sim_car_id, sizeof scene_car_id);
+    scene_block = sim_block;
     memmove(mp(DGROUP, DS_r_traffic_slots), mp(DGROUP, DS_oncoming_list), 0x68);
     DSW(DS_walk_ptr) = DSW(DS_road_pos);
     DSW(DS_r_road_ptr) = DSW(DS_road_pos);

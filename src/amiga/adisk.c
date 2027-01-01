@@ -3,7 +3,7 @@
 #include "abridge.h"
 #include "../adf.h"
 #include "../td2_cars.h"
-#include "../xj220.h"
+#include "../own_cars.h"
 
 #include <SDL3/SDL.h>
 #include <stdio.h>
@@ -225,12 +225,15 @@ u8 *adisk_read(const char *name, u32 *size)
     if (len > 3 && !SDL_strcasecmp(name + len - 3, "gas")) {    /* ENH: an added car at the petrol station */
         char car[40];
         SDL_snprintf(car, sizeof car, "%.*s", (int)(len - 3), name);
-        if (xj220_is(car) || td2_car_index(car) >= 0) return xj220_gas_picture(car, size);
+        if (own_car_index(car) >= 0 || td2_car_index(car) >= 0) return xj220_gas_picture(car, size);
     }
     if ((data = td2_car_amiga_file(name, size)) != NULL) return data;   /* ENH: a car of Test Drive II */
-    path = xj220_path(name);                                   /* ENH: the car shipped with the program */
+    path = own_car_path(name);                                 /* ENH: a car shipped with the program */
     data = path ? load_host_file(path, size) : NULL;
     SDL_free(path);
+    size_t n = *size;
+    data = td2_driver(name, data, &n);
+    *size = (u32)n;
     return data;
 }
 

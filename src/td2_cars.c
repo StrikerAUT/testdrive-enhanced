@@ -24,6 +24,7 @@
 #include "amiga_opts.h"
 #include "amiga/abridge.h"
 #include "course.h"
+#include "own_cars.h"
 #include "scenery.h"
 
 #define W 320
@@ -32,6 +33,7 @@
 #define PORSCHE_959 1                             /* their places in CAR */
 #define RUF 6
 #define CAMARO 7
+#define MUSTANG 10
 #define GTO 9
 #define MIRROR_GLASS_Y 27                         /* the first row of the mirror's glass, 17 rows high */
 #define GAS_PC_Y 85                               /* from the showroom to the petrol station */
@@ -896,6 +898,193 @@ static int apart(u16 a, u16 b)
 {
     int r = (a >> 8) - (b >> 8), g = (a >> 4 & 15) - (b >> 4 & 15), l = (a & 15) - (b & 15);
     return 3 * r * r + 5 * g * g + 2 * l * l;
+}
+
+/* ---------------------------------------------------------------- the Opel GT's driver */
+
+#define FACES 11                                  /* his pictures: the window goes down, he smiles and looks ahead */
+#define OPENING 6                                 /* the steps in which it goes down */
+static const struct { int open; const char *pc, *amiga; } FACE[FACES] = {
+    { 0, "wndI", "wnd8" }, { 1, "wndI", "wnd8" }, { 2, "wndI", "wnd8" }, { 3, "wndI", "wnd8" }, { 4, "wndI", "wnd8" },
+    { 5, "wndI", "wnd8" }, { 6, "wndI", "wnd8" }, { 6, "wndJ", "wnd9" }, { 6, "wndK", "fac3" }, { 6, "wndL", "fac5" },
+    { 6, "wndM", "fac6" },
+};
+
+/* The head alone out of the Mustang's window; NONE where it is not. */
+enum { NONE = 255 };
+static bool head(const char *name, bool amiga, const u8 *room, const u16 *pal, File f, u8 *out)
+{
+    static u8 cv[W * H];
+    const int x0 = amiga ? 162 : 169, x1 = amiga ? 176 : 188, y0 = amiga ? 16 : 20, y1 = amiga ? 30 : 34;
+    Pic s = amiga ? am_pic(f, name) : pc_pic(f, name);
+    memcpy(cv, room, sizeof cv);
+    memset(out, NONE, W * H);
+    if (!s.px) return false;
+    put(cv, &s, amiga ? s.x : 160 - s.hx, amiga ? s.y : 80 - s.hy, amiga ? OVER : COPY);
+    free(s.px);
+    for (int y = y0; y < y1; y++)
+        for (int x = x0; x < x1; x++) {
+            u8 v = cv[y * W + x];
+            bool there = v != room[y * W + x];
+            if (!amiga) there = v && !(x >= 182 && (v == 7 || v == 8));     /* not the seat behind him */
+            else if (y == y1 - 1) there &= pal[v & 31] != 0;                          /* nor the edge of the door */
+            if (there) out[y * W + x] = v;
+        }
+    for (int y = y0; y < y1; y++)                                           /* what looks like the window within the head */
+        for (int x = x0; x < x1; x++) {
+            bool l = false, r = false, u = false, d = y == y1 - 1;
+            if (out[y * W + x] != NONE) continue;
+            for (int i = x0; i < x; i++) l |= out[y * W + i] != NONE;
+            for (int i = x + 1; i < x1; i++) r |= out[y * W + i] != NONE;
+            for (int i = y0; i < y; i++) u |= out[i * W + x] != NONE;
+            for (int i = y + 1; i < y1; i++) d |= out[i * W + x] != NONE;
+            if (l && r && u && d) cv[y * W + x] |= 0x40;
+        }
+    for (int i = 0; i < W * H; i++) if (cv[i] & 0x40) out[i] = cv[i] & 0x3F;
+    return true;
+}
+
+/* A picture of this game's own format, which on the Amiga has no map of its planes: five of them, one after the other. */
+static Pic own_pic(File a, const char *name, bool amiga)
+{
+    if (!amiga) return pc_pic(a, name);
+    Pic r = { 0 };
+    int count = be(a.p + 4);
+    for (int i = 0; i < count && 6 + 8 * (size_t)count <= a.n; i++) {
+        if (memcmp(a.p + 6 + 4 * i, name, 4)) continue;
+        size_t at = 6 + 8 * (size_t)count + rd32be(a.p + 6 + 4 * count + 4 * i);
+        if (at + 16 > a.n) return r;
+        const u8 *s = a.p + at;
+        int wb = be(s), h = be(s + 2);
+        if (wb < 1 || wb > 40 || h < 1 || h > H || at + 16 + 5 * (size_t)wb * h > a.n) return r;
+        r = (Pic){ .w = wb * 8, .h = h, .x = (s16)be(s + 8), .y = (s16)be(s + 10), .px = calloc((size_t)wb * 8, (size_t)h) };
+        for (int p = 0; r.px && p < 5; p++)
+            for (int k = 0; k < wb * 8 * h; k++)
+                if (s[16 + p * wb * h + k / 8] & (0x80 >> (k & 7))) r.px[k] |= (u8)(1 << p);
+        return r;
+    }
+    return r;
+}
+
+static u8 *driver_list(u8 *file, size_t *size, bool amiga)
+{
+    int count = 0, stay = 0, at = 0;
+    char text[400], *out = malloc(*size + 200);
+    snprintf(text, sizeof text, "%.*s", (int)*size, (const char *)file);
+    if (!out || sscanf(text, "%d %d%n", &count, &stay, &at) < 2) { free(out); return file; }
+    size_t end = strlen(text);
+    while (end && (u8)text[end - 1] <= ' ') text[--end] = 0;
+    count += FACES + amiga;                                  /* the Amiga's last one twice: into both views */
+    size_t n = (size_t)snprintf(out, *size + 200, amiga ? "%d\n%d%s\n" : "%d %d%s", count, count - 1, text + at);
+    for (int i = 0; i < FACES + amiga; i++)
+        n += (size_t)snprintf(out + n, *size + 200 - n, amiga ? "dr%02d\n" : "dr%02d", i < FACES ? i : FACES - 1);
+    n += (size_t)snprintf(out + n, *size + 200 - n, amiga ? "\n" : "\r\n");
+    free(file);
+    *size = n;
+    return (u8 *)out;
+}
+
+static u8 *driver_pictures(u8 *file, size_t *size, bool amiga)
+{
+    static u8 room[W * H], cv[W * H], face[W * H];
+    u16 from[32] = { 0 }, to[32] = { 0 };
+    u8 map[32];
+    const size_t skip = amiga ? 0 : 16;                      /* the wrapping of a packed archive: ours is stored */
+    if (*size < skip + 6) return file;
+    File own = { file + skip, *size - skip, false };
+    File f = amiga ? am_file(MUSTANG, ".anim.shp") : pc_archive(MUSTANG, "ST");
+    int (*rd)(const u8 *) = amiga ? be : le;
+    const int count = rd(own.p + 4);
+    const size_t data = 6 + 8 * (size_t)count;
+    Archive a = { .amiga = amiga };
+    Pic glass = own_pic(own, "glas", amiga), wind = own_pic(own, "wind", amiga);
+    Pic shut = own_pic(own, "shut", amiga), shad = own_pic(own, "shad", amiga);   /* the closed window, and his shadow on it */
+    bool ok = f.p && glass.px && wind.px && shut.px && shad.px && data <= own.n && count + FACES <= (int)SDL_arraysize(a.item);
+    memset(room, 0, sizeof room);
+    for (int i = 0; i < 32; i++) map[i] = amiga ? 0 : EGA_TO_GAME[i & 15];
+    if (ok && amiga) {
+        File side = am_file(MUSTANG, ".sideview.shp"), st = { NULL, 0, true };
+        char *path = own_car_path("cars/opelgt.ST");
+        ok = amiga_room(MUSTANG, room, from, side);
+        st.p = path ? SDL_LoadFile(path, &st.n) : NULL;
+        ok &= st.p != NULL;
+        colours(st, to);
+        for (int i = 1; i < 32; i++)
+            for (int j = 1; j < 29; j++) if (!map[i] || apart(from[i], to[j]) < apart(from[i], to[map[i]])) map[i] = (u8)j;
+        done(&side);
+        done(&st);
+        SDL_free(path);
+    }
+    if (ok) {
+        add(&a.data, own.p + data, own.n - data);
+        for (int i = 0; i < count; i++) {
+            Item *it = &a.item[a.n++];
+            memcpy(it->name, own.p + 6 + 4 * i, 4);
+            const u8 *o = own.p + 6 + 4 * count + 4 * i;
+            it->at = amiga ? rd32be(o) : rd32le(o);
+        }
+        if (a.data.n & 1) add(&a.data, NULL, 1);
+    }
+    for (int n = 0; ok && n < FACES; n++) {
+        const int dx = amiga ? 9 : 2, dy = amiga ? 4 : 0;
+        ok = head(amiga ? FACE[n].amiga : FACE[n].pc, amiga, room, from, f, face);
+        /* black hair in front of a black window: its outline brown, as the PC version has it */
+        if (amiga)
+            for (int y = 1; y < H - 1; y++)
+                for (int x = 1; x < W - 1; x++) {
+                    const u8 *p = &face[y * W + x];
+                    bool edge = p[-1] == NONE || p[1] == NONE || p[-W] == NONE;
+                    cv[y * W + x] = *p == NONE ? NONE : from[*p & 31] == 0 && edge ? 32 : *p;
+                }
+        else memcpy(cv, face, sizeof cv);
+        int brown = 1, edge = amiga ? 1 : 6;                 /* the pane's upper edge is light */
+        for (int j = 1; amiga && j < 29; j++) {
+            if (apart(0x742, to[j]) < apart(0x742, to[brown])) brown = j;
+            if (apart(0xBBB, to[j]) < apart(0xBBB, to[edge])) edge = j;
+        }
+        Pic s = wind;
+        s.px = malloc((size_t)s.w * s.h);
+        ok &= s.px != NULL;
+        if (!ok) { free(s.px); break; }
+        memcpy(s.px, wind.px, (size_t)s.w * s.h);
+        for (int j = 0; j < s.h; j++)
+            for (int i = 0; i < s.w; i++) {
+                int x = s.x + i - dx, y = s.y + j - dy;
+                if (x < 1 || y < 1 || !glass.px[j * s.w + i]) continue;
+                u8 v = cv[y * W + x];
+                const int down = FACE[n].open * s.h / OPENING;
+                if (j >= down) s.px[j * s.w + i] = j == down && down ? (u8)edge : (v != NONE ? shad : shut).px[j * s.w + i];
+                else if (v != NONE) s.px[j * s.w + i] = v == 32 ? (u8)brown : map[v & 31];
+            }
+        char name[5];
+        snprintf(name, sizeof name, "dr%02d", n);
+        add_pic(&a, name, s);
+    }
+    done(&f);
+    free(glass.px);
+    free(wind.px);
+    free(shut.px);
+    free(shad.px);
+    u8 *out = ok ? finish(&a, size) : NULL;
+    if (!ok) free(a.data.p);
+    if (!out) return file;
+    free(file);
+    return out;
+}
+
+u8 *td2_driver(const char *name, u8 *file, size_t *size)
+{
+    bool amiga = !SDL_strncasecmp(name, "cars/", 5);
+    const char *part = name + (amiga ? 5 : 0);
+    if (!file || SDL_strncasecmp(part, "opelgt", 6)) return file;
+    part += 6;
+    bool list = !SDL_strcasecmp(part, ".ss");
+    if (!list && SDL_strcasecmp(part, amiga ? ".ST.Shp" : "sb.pes")) return file;
+    File f = amiga ? am_file(MUSTANG, ".anim.shp") : pc_archive(MUSTANG, "ST");
+    bool there = f.p != NULL;
+    done(&f);
+    if (!there) return file;
+    return list ? driver_list(file, size, amiga) : driver_pictures(file, size, amiga);
 }
 
 /* At most `most` colours besides 0: the ones least missed go to the nearest of the others. */

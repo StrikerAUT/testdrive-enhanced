@@ -14,7 +14,7 @@
 #include "../platform/blit.h"
 #include "../platform/platform.h"
 #include "../../enhanced/enh_title.h"
-#include "../../xj220.h"
+#include "../../own_cars.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -708,9 +708,9 @@ void showroom_drive_away(s16 idx)
     }
     set_clip_full();
     show_view(D32(D_g_frontView));
-    s16 moving = 0, k = 6, x = 0, done = 0;
+    s16 moving = 0, k = 6, x = 0, done = 0, turn = 0;
+    const int turning = own_car_index(stem) == OWN_OPEL_GT;   /* ENH: its wheels turn by a picture at every second step */
     s32 vel = 0;
-    bool greets = xj220_is(stem);
     u32 delay = 0, t0 = ticks();                        /* delay: set before its first use with M >= 8 */
     if (D16(D_sfx_enabled)) play_sample(starter, 3, 0x40);
     do {
@@ -720,6 +720,7 @@ void showroom_drive_away(s16 idx)
         blit_set_dest(view_planes(back));
         if (moving == 1) {
             s16 w = (s16)((s16)((s16)(x + 4) / 5) % 3);   /* 16-bit signed divs */
+            if (turning) { w = (s16)(turn / 2 % 3); turn += x > 0; }
             wr16(rd32(back + VIEW_ViewPort) + VP_DxOffset, (u16)-x);
             APTR s = ent[w];
             blit_shape_word(s, 0, shape_x(s), shape_y(s));          /* front wheel */
@@ -737,7 +738,7 @@ void showroom_drive_away(s16 idx)
             k++;
             if (k < m) delay = 9;
             else moving = 1;
-            if (k < m && greets && xj220_greeting_ms(k - 11)) delay = (u32)xj220_greeting_ms(k - 11) * 60 / 1000;   /* ENH */
+            if (k < m && own_car_picture_ms(stem, k - 11)) delay = (u32)own_car_picture_ms(stem, k - 11) * 60 / 1000;   /* ENH */
         }
         blit_wait();
         gfx_DisownBlitter();

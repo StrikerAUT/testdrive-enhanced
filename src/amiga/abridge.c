@@ -98,7 +98,10 @@ int amiga_car_select(bool demo)
     SETD16(D_g_abortKey, 0);
     SETD16(D_demo_mode, demo ? 1 : 0);
     load_cars_txt(1);
+    while (key_available()) get_key();                  /* a held Esc may have left some */
+    poll_input_esc(true);
     s16 r = car_select();
+    poll_input_esc(false);
     bool abort = D16(D_g_abortKey) != 0;
     SETD16(D_g_abortKey, 0);
     SETD16(D_demo_mode, 0);

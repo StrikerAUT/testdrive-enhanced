@@ -74,6 +74,8 @@ void sfx_load_drive(void)                        /* 0x26B7A */
     SETD32(D_sfx_bump,   load_file_chip("sfx/Bump"));        /* D:1BBE */
 }
 
+bool engine_sound_elsewhere;                     /* ENH: the car's engine is heard from src/enhanced/engine_sound.c */
+
 static int voice = -1;                           /* the car of Test Drive II whose samples are loaded; -1: none */
 
 void sfx_drive_car(const char *car)
@@ -136,7 +138,8 @@ static void start_loops(bool wait)               /* 0x26C70 */
     start_channel(engine + h, sample_len(engine), 3, 0x320, 0, -1);   /* 0x26CC6: the engine */
     if (wait) dos_Delay(2);                                           /* 0x26CE6 */
     if (D16(D_sfx_enabled)) {                                         /* 0x26CF0 */
-        sfx_slide_volume(3, 0x3F, 0x7000);       /* 0x3F0000 / 0x7000 = 144 ticks = 2.4 s fade-in */
+        if (!engine_sound_elsewhere)
+            sfx_slide_volume(3, 0x3F, 0x7000);       /* 0x3F0000 / 0x7000 = 144 ticks = 2.4 s fade-in */
         SETD16(D_skid_amount, 0);                /* D:19BC */
         SETD16(D_squeal_env, 0xFFFF);            /* D:15FE */
     }
@@ -216,6 +219,7 @@ void engine_sound_update(void)
 
 void engine_sound_tone(void)
 {
+    if (engine_sound_elsewhere) return;          /* both loops stay at volume 0 */
     s16 rpm = DS16(D_rpm);                       /* D:191A */
     if (rpm < 0x320) rpm = 0x320;                /* 800 rpm floor */
     s16 per = (s16)divu_w(0x249988u, (u16)rpm);  /* 2398600 / rpm */

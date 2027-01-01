@@ -16,6 +16,8 @@ void timer_set_driving_isr(void (*isr)(void));
 /* AMIGA: `tick` makes the drive's sounds, called after every timer tick (also while paused); the speaker's notes are
  * silent meanwhile. NULL: the speaker again. */
 void timer_set_drive_sound(void (*tick)(void));
+/* ENH: `tick` makes the engine's sound, called like that one; the speaker leaves out the engine's tone only. NULL: none. */
+void timer_set_engine_sound(void (*tick)(void));
 
 void timer_install_menu(void);      /* 0x699E */
 void timer_install_drive(void);     /* 0x698C */

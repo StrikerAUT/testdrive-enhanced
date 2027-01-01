@@ -18,6 +18,10 @@ bool td2_car_available(int k);
 u8  *td2_car_pc_file(const char *name, size_t *size);
 u8  *td2_car_amiga_file(const char *name, u32 *size);
 
+/* A driver for the Opel GT, who is not shipped either: the one of the Mustang, from the player's own Test Drive II, seen as the window goes down; without him it stays closed. `file` is
+ * the car's list or archive of the showroom ("opelgt.ss", "opelgtsb.pes", "cars/opelgt.SS", "cars/opelgt.ST.Shp"); returns
+ * it with the driver's pictures added (and frees the old one), or as it is. */
+u8  *td2_driver(const char *name, u8 *file, size_t *size);
 int  td2_car_ticks(int k);                       /* how long a picture of the showroom's animation stays, 1/100 s */
 /* The PC version's dented bonnet on a screen of 320 x 200 pixels (0xFF......, 0: nothing there). */
 bool td2_car_dent(int k, u32 *rgb);

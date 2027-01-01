@@ -9,7 +9,7 @@
 #include "../asymbols.h"
 #include "../platform/platform.h"
 #include "../../td2_cars.h"
-#include "../../xj220.h"
+#include "../../own_cars.h"
 
 /* ENH: the original's table D:2E66 ends after ten names, where the showroom's first ViewPort begins */
 static APTR names[AMIGA_MAX_CARS];
@@ -19,10 +19,10 @@ APTR amiga_car_name(s16 idx) { return idx >= 0 && idx < AMIGA_MAX_CARS ? names[i
 /* An added car at the end of the list; its name stays in memory. */
 static void add_car(const char *name)
 {
-    static struct { char name[24]; APTR at; } kept[1 + TD2_CARS];
+    static struct { char name[24]; APTR at; } kept[ADDED_CARS];
     s16 k = DS16(D_g_numCars);
     if (k >= AMIGA_MAX_CARS) return;
-    for (int i = 0; i < 1 + TD2_CARS; i++) {
+    for (int i = 0; i < ADDED_CARS; i++) {
         if (kept[i].at && strcmp(kept[i].name, name)) continue;
         u32 size = (u32)strlen(name) + 1;
         if (!kept[i].at && !(kept[i].at = alloc_public(size))) return;      /* free_mem(-1) at exit */
@@ -73,19 +73,22 @@ void load_cars_txt(s16 load)
          * without '\n' (skip_line stopped on the NUL). Fixed: only a '\n' is zeroed. */
         if (g_original_bugs || rd8(next - 1) == '\n') wr8(next - 1, 0);
     }
-    /* ENH: the Jaguar XJ220 at the end, unless the disk has it, and the cars of Test Drive II */
+    /* ENH: at the end the added cars, unless the disk has them */
     s16 k = DS16(D_g_numCars);
-    bool listed = !xj220_available();
-    for (s16 i = 0; i < k && !listed; i++) {
+    for (int a = 0; a < ADDED_CARS; a++) {
+        const char *car = added_car_name(a);
+        int c = car ? own_car_index(car) : -1;
+        bool listed = !car;
         char name[32];
-        amem_cstr(names[i], name, sizeof name);
-        listed = xj220_is(name);
-    }
-    if (!listed) add_car(XJ220_AMIGA_NAME);
-    for (int i = 0; i < TD2_CARS; i++) {
-        char name[24];
-        snprintf(name, sizeof name, "cars/%s", td2_car_name(i));
-        if (td2_car_available(i)) add_car(name);
+        for (s16 i = 0; c >= 0 && i < k && !listed; i++) {
+            amem_cstr(names[i], name, sizeof name);
+            listed = own_car_index(name) == c;
+        }
+        if (listed) continue;
+        snprintf(name, sizeof name, "cars/%s", car);
+        /* "cars/XJ220", as the disk's names and those of the score tables so far */
+        for (char *s = name + 5; c >= 0 && *s; s++) if (*s >= 'a' && *s <= 'z') *s -= 32;
+        add_car(name);
     }
 }
 

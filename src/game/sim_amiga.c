@@ -9,10 +9,12 @@
 
 #include "game.h"
 
+#include "flow.h"
 #include "sim_amiga.h"
 #include "../amiga_opts.h"
 #include "../course.h"
 #include "../host.h"
+#include "../own_cars.h"
 #include "../scenery.h"
 
 /* The limits the speed signs show: DOS 25 / 50 / 60, Amiga 30 / 55 / 65 (D:0D86). idx is the DOS
@@ -234,7 +236,12 @@ void sim_radar_measure(bool first)
 u16 sim_radar_mph(void) { return radar_mph; }
 
 /* The police car's speed when the chase starts: Amiga 108 + 4 mph per stage, constant (radar_zone). */
-u16 sim_amiga_cop_speed(void) { return (u16)(108 + 4 * DSW(DS_g_stage)); }
+u16 sim_cop_most(void) { return own_car_index(flow_car_name(DSS(DS_g_selectedCar))) == OWN_OPEL_GT ? 110 : 0xFFFF; }
+u16 sim_amiga_cop_speed(void)
+{
+    u16 v = (u16)(108 + 4 * DSW(DS_g_stage)), most = sim_cop_most();
+    return v < most ? v : most;
+}
 
 /* True within 400 units of the stage's end, where the Amiga's police car never passes (traffic_update). */
 bool sim_amiga_near_end(void)

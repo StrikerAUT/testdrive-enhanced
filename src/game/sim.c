@@ -13,7 +13,7 @@
 #include "../course.h"
 #include "../scenery.h"
 #include "../td2_cars.h"
-#include "../xj220.h"
+#include "../own_cars.h"
 #include "../platform/timer.h"
 #include "../platform/input.h"
 #include "../platform/res.h"
@@ -91,7 +91,7 @@ static bool corvette(void)
 #define VETTE_GRIP         4800
 #define VETTE_SKID_DRIFT   10
 
-/* The Jaguar XJ220 (../xj220.h). Its car file has the torque and the gears; the force on the wheels is a little higher
+/* The Jaguar XJ220 (../own_cars.h). Its car file has the torque and the gears; the force on the wheels is a little higher
  * than the original's formula makes it, in 16ths by gear: 60 mph after 3.2 s, 100 mph after 7 s and about 218 mph at
  * 7900 rpm in fifth, close to the real car (542 hp, 0-60 in 3.6 s, 217 mph). */
 static const u8 XJ_FORCE[6] = { 16, 20, 18, 18, 19, 23 };
@@ -110,23 +110,45 @@ static int td2_step(int push, u16 speed)                   /* the change of spee
     return (a + (a < 0 ? -2 : 2)) / 5;
 }
 
-/* Its engines last a while above the red line, 3 s, and less soon after (0xB2C9); above the limit they go at once, as here. */
-static void td2_red_line(void)
-{
-    static u8 hot;                                         /* steps, 12.5 a second */
-    int red = td2_car_rpm(td2_car_index(flow_car_name(DSS(DS_g_selectedCar))), true);
-    if (DSW(DS_rpm) < red) {
-        if (hot) hot--;
-    } else if (++hot >= 37) {
-        hot = 0;
-        DSW(DS_rpm) = (u16)(sim_rpm_limit() + 1);
-        DSB(DS_run_state) = 3;
-    }
-}
-
 u16 sim_rpm_limit(void)
 {
     return corvette() ? VETTE_RPM_LIMIT : DSW(DS_car_rpm_limit);
+}
+
+/* ENH: at its highest revs an engine lasts two seconds, in every car and every gear; the original's blows at once. Until then
+ * the revs stay there and the car gets no faster; after a change down at too high a speed the engine brakes it. Off the gas,
+ * or in the next gear, the time starts anew. The cars of Test Drive II have a red line below that, where it starts already
+ * (there they last three seconds, 0xB2C9). */
+#define MAX_REVS_STEPS  25                 /* 12.5 a second */
+#define ENGINE_BRAKE    160                /* a step, 8 mph a second */
+
+static bool far_too_fast(void)                             /* for the gear engaged */
+{
+    u32 limit = sim_rpm_limit();
+    return DSB(DS_gear) != 0 && DSB(DS_fire_held) != 1 && ((u32)DSW(DS_cur_ratio) * DSW(DS_speed) >> 16) > limit + limit / 8;
+}
+
+static void hold_revs(void)
+{
+    u16 limit = sim_rpm_limit();
+    u32 most = (((u32)limit << 16) + DSW(DS_cur_ratio) - 1) / DSW(DS_cur_ratio);    /* the speed there */
+    if (far_too_fast()) DSW(DS_speed) = (u16)(DSW(DS_speed) - ENGINE_BRAKE);
+    else if (DSW(DS_speed) > most) DSW(DS_speed) = (u16)most;
+    DSW(DS_rpm) = limit;
+}
+
+static void sim_max_revs(void)                             /* once a step */
+{
+    static u8 steps;
+    u16 limit = sim_rpm_limit();
+    u16 from = td2() ? td2_car_rpm(td2_car_index(flow_car_name(DSS(DS_g_selectedCar))), true) : limit;
+    if (DSW(DS_rpm) < from || !(DSC(DS_throttle_in) > 0 || far_too_fast())) {
+        steps = 0;
+    } else if (++steps >= MAX_REVS_STEPS) {
+        steps = 0;
+        DSW(DS_rpm) = (u16)(limit + 1);                    /* that is how the crash knows it */
+        DSB(DS_run_state) = 3;
+    }
 }
 
 /* 0x3FAD sim_update_rpm — result in DX (unchanged in neutral / clutch in: quirk Q3) */
@@ -144,8 +166,7 @@ static void sim_update_rpm(Reg *r)
         return;
     }
     DSW(DS_rpm) = r->dx;
-    if (r->dx > sim_rpm_limit())                           /* ja; the original: the car file's limit */
-        DSB(DS_run_state) = 3;
+    if (r->dx > sim_rpm_limit()) hold_revs();              /* ja; the original: the engine blows at once */
 }
 
 /* Interpolated SINQ lookup through the jump tables DS:206B (grip, fraction in CL) and DS:205F
@@ -456,8 +477,9 @@ static Label sim_engine(Reg *r)
         r->bx = HI(r->bx);                                 /* mov bl,bh; xor bh,bh */
         if ((s16)r->bx > 0x50) r->bx = 0x50;
         r->ax = setlo(r->ax, DSB(DS_car_torque + r->bx));
+        if (far_too_fast()) r->ax = setlo(r->ax, 0);       /* ENH: it brakes */
         bool vette = corvette();
-        if (vette && (DSB(DS_gear) == 1 || DSW(DS_rpm) > 6900) && LO(r->ax) < VETTE_TORQUE)
+        if (vette && LO(r->ax) && (DSB(DS_gear) == 1 || DSW(DS_rpm) > 6900) && LO(r->ax) < VETTE_TORQUE)
             r->ax = setlo(r->ax, VETTE_TORQUE);
         r->dx = DSW(DS_cur_ratio);
         u8 c = LO(r->dx) >> 7;                             /* shl dl,1; adc dh,bh */
@@ -482,10 +504,8 @@ static Label sim_engine(Reg *r)
     }
     r->ax = (u16)(DSW(DS_rpm) + 0x320);                    /* free revving */
     DSW(DS_rpm) = r->ax;
-    if ((s16)r->ax > (s16)sim_rpm_limit()) {               /* the original: the car file's limit */
-        DSB(DS_run_state) = 3;
-        if (corvette()) DSW(DS_rpm) = VETTE_RPM_LIMIT + 1; /* not 8600: it revs in steps of 500 */
-    }
+    if ((s16)r->ax > (s16)sim_rpm_limit())                 /* the original: the engine blows at once */
+        DSW(DS_rpm) = sim_rpm_limit();
     return L_COAST;
 }
 
@@ -506,6 +526,7 @@ static Label sim_coast(Reg *r)
 {
     if (DSB(DS_fire_held) == 1) return L_APPLY;
     if (DSB(DS_gear) == 0) return L_APPLY;
+    if (far_too_fast()) sim_update_rpm(r);                 /* ENH: the engine brakes */
     return L_MOTION;
 }
 
@@ -547,7 +568,7 @@ static Label sim_motion(Reg *r)
         r->ax = DSW(DS_speed);
         sim_update_rpm(r);
     }
-    if (td2()) td2_red_line();
+    sim_max_revs();
     r->ax = DSW(DS_road_pos);
     DSW(DS_road_pos_prev) = r->ax;
     r->ax = DSW(DS_speed);
@@ -737,13 +758,14 @@ static Label sim_unit_next(Reg *r)
 }
 
 /* 0x467D sim_spawn_object — AL = object byte, BX = look-ahead position */
+static void block_spawn(u16 pos);
 static Label sim_spawn_object(Reg *r)
 {
     u8 ob = LO(r->ax);
     r->cx = setlo(r->cx, ob & 0x3F);
 
     if (LO(r->cx) == 1) {                                  /* radar trap */
-        if (DSB(DS_cop_state) == 0) {
+        if (DSB(DS_cop_state) == 0 && sim_block.pos == 0) {
             r->cx = setlo(r->cx, ob & 0xC0);
             r->ax = rand8();
             if (!(LO(r->ax) < LO(r->cx))) {
@@ -751,6 +773,11 @@ static Label sim_spawn_object(Reg *r)
                 DSW(DS_radar_trap) = r->bx;
             }
         }
+        return L_UNIT_NEXT;
+    }
+
+    if (LO(r->cx) == OBJECT_ROAD_BLOCK) {                  /* ENH */
+        block_spawn((u16)(r->bx + ROAD_BLOCK_AHEAD));
         return L_UNIT_NEXT;
     }
 
@@ -944,9 +971,101 @@ static bool evaded;
 void sim_police_begin(void) { evaded = false; }
 bool sim_police_evaded(void) { return evaded || (DSB(DS_cop_state) >= 1 && DSB(DS_cop_state) <= 5); }
 
+/* The police come after the car, from where it is now; as the radar trap does it. */
+static void chase_begin(void)
+{
+    u16 pos = (u16)(DSW(DS_road_pos) - (amiga.cops ? 20 : 0xA));   /* AMIGA cops: ENH: 20 units behind, not 30: in the mirror at once */
+    u8 i = 0;
+    while (i != DSB(DS_samedir_count) && (s16)pos <= (s16)DSW(DS_samedir_list + 8 * i)) i++;
+    DSW(DS_cop_pos) = pos;                                 /* 0x4637 */
+    DSB(DS_cop_state) = 1;
+    DSW(DS_cop_speed) = amiga.cops ? sim_amiga_cop_speed() : 0x3C;
+    DSB(DS_cop_block_idx) = i;
+    DSW(DS_cop_lateral) = 0;
+    DSW(DS_cop_sub) = 0;
+    DSB(DS_cop_timer) = 0;
+    DSW(DS_cop_light_timer) = 0xA;
+    sim_amiga_cop_begin();                                 /* AMIGA vehicles */
+}
+
+/* ENH: the road block of Test Drive II (TD2EGA.EXE, 0xB5ED and 0xC309): a police car stands at the edge of the road, before
+ * it a policeman who waves the driver there. Who comes faster than 50 mph and then brakes below 30 rolls up to him, stops
+ * and gets his ticket; who passes him has the police behind, who runs into the car has crashed into the police. */
+#define COP_WAVED_IN  8                                    /* a police state the original game does not have */
+#define BLOCK_SEEN    60                                   /* units */
+#define BLOCK_STOP    4
+RoadBlock sim_block;
+static bool block_caught;
+
+void sim_block_clear(void) { sim_block = (RoadBlock){ 0 }; }
+
+static void block_spawn(u16 pos)
+{
+    if (sim_block.pos || DSB(DS_cop_state) != 0 || DSW(DS_demo_mode) != 0) return;
+    sim_block = (RoadBlock){ pos, 1, true, 0 };
+    block_caught = false;
+    DSW(DS_radar_trap) = 0;
+    sim_amiga_cop_begin();
+}
+
+double sim_block_x(u16 pos)
+{
+    return 67.5 * amiga_road_width(pos) + (course_side(pos, 1) == SIDE_OPEN ? 8 : -8);
+}
+
+static void block_step(void)
+{
+    u8 state = DSB(DS_cop_state), mph = DSB(DS_speed_hi);
+    if (!sim_block.pos || DSB(DS_run_state) != 0) return;
+    int ahead = (s16)(u16)(sim_block.pos - DSW(DS_road_pos));
+    sim_block.steps++;
+    if (state == COP_WAVED_IN) {
+        int v = 4 + 2 * (ahead - BLOCK_STOP);
+        DSW(DS_speed) = (u16)((v > 30 ? 30 : v < 4 ? 4 : v) << 8);
+        DSB(DS_gauges_dirty) = 1;
+        if (ahead > BLOCK_STOP) return;
+        DSW(DS_speed) = 0;
+        DSW(DS_cop_speed) = 0;
+        DSB(DS_cop_state) = 6;                             /* stopped: the ticket, then the police drive on */
+        DSB(DS_cop_timer) = 0x3C;
+        return;
+    }
+    if (state != 0) {                                      /* he got in: into the lane with the car */
+        if (state == 6 && DSB(DS_cop_timer) != 0) return;
+        sim_block.officer = false;
+        sim_block.side -= 1 / 16.0f;
+        if (sim_block.side <= 0) sim_block_clear();
+        return;
+    }
+    if (ahead <= BLOCK_SEEN && mph >= 50) {
+        sim_radar_measure(!block_caught);
+        block_caught = true;
+    }
+    if (ahead > 1) {
+        if (!block_caught || ahead > BLOCK_SEEN || ahead <= BLOCK_STOP || mph >= 30) return;
+        DSB(DS_cop_state) = COP_WAVED_IN;
+        DSW(DS_cop_pos) = sim_block.pos;
+        DSW(DS_cop_sub) = 0;
+        DSW(DS_cop_lateral) = 0;
+        DSW(DS_cop_light_timer) = 0xA;
+        return;
+    }
+    double x = -DSS(DS_car_x) / 8.0, cop = sim_block_x(sim_block.pos);
+    if (x > cop - 18 && x < cop + 30) {                    /* as into the back of a police car */
+        DSB(DS_run_state) = 3;
+        DSW(DS_cars_left) = 1;
+        return;
+    }
+    if (ahead >= 0) return;
+    sim_block_clear();
+    if (block_caught) chase_begin();
+}
+
 /* 0x438A sim_cop_fsm — dispatch through DS:0A36 */
 static Label sim_cop_fsm(Reg *r)
 {
+    block_step();                                          /* ENH */
+    if (DSB(DS_cop_state) == COP_WAVED_IN) return L_CLEANUP;
     r->bx = DSW(DS_cop_pos);
     r->dx = DSW(DS_cop_sub);
     r->ax = (u16)(DSB(DS_cop_state) << 1);
@@ -959,7 +1078,7 @@ static Label sim_cop_fsm(Reg *r)
         cop_adv(r);
         if (!amiga.cops) {                                 /* AMIGA cops: a constant speed */
             r->ax = (u16)(r->ax + 2);
-            if (!((s16)r->ax < 0x78)) r->ax = (u16)(r->ax - 2);
+            if (!((s16)r->ax < 0x78) || r->ax > sim_cop_most()) r->ax = (u16)(r->ax - 2);   /* ENH: the Opel GT gets away */
         }
         DSW(DS_cop_speed) = r->ax;
         r->cx = setlo(r->cx, DSB(DS_cop_block_idx));
@@ -1154,28 +1273,7 @@ static Label sim_object_cleanup(Reg *r)
         r->dx = (u16)(r->dx - r->ax);
         if (passed) {                                      /* 0x460B */
             DSW(r->bx) = 0;
-            if (DSB(DS_cop_state) != 0) {                  /* was 7: start the chase */
-                r->dx = (u16)(r->ax - (amiga.cops ? 20 : 0xA));   /* AMIGA cops: ENH: 20 units behind, not 30: in the mirror at once */
-                r->si = DS_samedir_list;
-                r->cx = setlo(r->cx, 0);
-                if (LO(r->cx) != DSB(DS_samedir_count)) {
-                    r->cx &= 0x00FF;
-                    do {
-                        if ((s16)r->dx > (s16)DSW(r->si)) break;
-                        r->si = (u16)(r->si + 8);
-                        r->cx = setlo(r->cx, (u8)(LO(r->cx) + 1));
-                    } while (LO(r->cx) != DSB(DS_samedir_count));
-                }
-                DSW(DS_cop_pos) = r->dx;                   /* 0x4637 */
-                DSB(DS_cop_state) = 1;
-                DSW(DS_cop_speed) = amiga.cops ? sim_amiga_cop_speed() : 0x3C;
-                DSB(DS_cop_block_idx) = LO(r->cx);
-                DSW(DS_cop_lateral) = 0;
-                DSW(DS_cop_sub) = 0;
-                DSB(DS_cop_timer) = 0;
-                DSW(DS_cop_light_timer) = 0xA;
-                sim_amiga_cop_begin();                     /* AMIGA vehicles */
-            }
+            if (DSB(DS_cop_state) != 0) chase_begin();     /* was 7: start the chase */
         } else if (!((s16)r->dx > 8)) {
             r->si = DSW(DS_speed_limit_idx);
             r->cx = DSW(DS_trap_speed_table + r->si);

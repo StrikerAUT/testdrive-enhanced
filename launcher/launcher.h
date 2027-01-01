@@ -109,6 +109,7 @@ private:
     wxStaticText* td2Note_ = nullptr;  // which courses of Test Drive II there are
     wxCheckBox* biosKeys_ = nullptr;
     wxCheckBox* siren_ = nullptr;
+    wxCheckBox* gtSound_ = nullptr;
     wxCheckBox* allAmiga_ = nullptr;
     // In the order of AMIGA_FEATURES: on the Amiga features page, or on the Graphics page if they only change the
     // picture.

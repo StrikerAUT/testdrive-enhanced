@@ -248,6 +248,7 @@ bool LaunchGame(const GameOptions& o, wxString& error) {
     if (o.fullscreen) args.push_back("--fullscreen");
     if (o.biosKeys) args.push_back("--bios-keys");
     if (!o.siren) args.push_back("--no-siren");
+    if (!o.gtSound) args.push_back("--no-gt-sound");
     if (!o.keys.empty()) args.insert(args.end(), {"--keys", o.keys});
     if (!o.amiga.empty()) args.insert(args.end(), {"--amiga", o.amiga, "--amiga-disk", o.amigaDisk});
     if (!o.td2Dir.empty()) args.insert(args.end(), {"--td2-dir", o.td2Dir});

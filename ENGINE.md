@@ -36,7 +36,8 @@ enhanced/*          enhanced road renderer and overlay (not bound by these rules
 amiga/*             the Amiga release's engine (test-drive-sdl3 tdport/src/amiga), names prefixed by anames.h
 game/flow_amiga.c, game/sim_amiga.c, enhanced/enh_amiga_dash.c   the --amiga features (not bound by these rules)
 course.*, game/flow_course.c   the courses and their menu; stages of Test Drive II translated into this game's road
-xj220.*, amiga/xj220_gas.c   the added Jaguar XJ220: files from assets/xj220, made by tools/make_xj220.py
+own_cars.*, amiga/xj220_gas.c   the added Jaguar XJ220 and Opel GT: files from assets/xj220 and assets/opelgt, made by
+                             tools/make_xj220.py and make_opel_gt_car.py
 ```
 
 The Amiga features (`amiga_opts.h`) are marked `AMIGA:` where they change the faithful code. `src/amiga` is the

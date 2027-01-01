@@ -37,7 +37,7 @@ u8 *game_read_all(const char *name, size_t *size)
 {
     *size = 0;
     u8 *data = td2_car_pc_file(name, size);
-    return data ? data : read_disk(name, size);
+    return data ? data : td2_driver(name, read_disk(name, size), size);
 }
 
 GameFile *game_open(const char *name)

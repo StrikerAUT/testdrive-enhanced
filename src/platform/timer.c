@@ -11,6 +11,7 @@ static u8  spk_port61;            /* bits 0-1 of port 61h (gate + speaker data) 
 static bool timer_hooked;         /* INT 8 vector == CS:6A1F (checked by 0x694A) */
 static void (*driving_isr)(void);
 static void (*drive_sound)(void);  /* AMIGA: the Amiga's driving sounds play in place of the speaker's */
+static void (*engine_sound)(void); /* ENH: the car's engine has a sound of its own; the speaker's other tones stay */
 
 /* DS layout of the song pointers: segment word first, offset word second. */
 #define SND_PTR_SEG       0x642C
@@ -41,11 +42,17 @@ void timer_host_tick(void)
     if (driving_isr) driving_isr();
     else timer_isr();
     if (drive_sound) drive_sound();
+    if (engine_sound) engine_sound();
 }
 
 void timer_set_drive_sound(void (*tick)(void))
 {
     drive_sound = tick;
+}
+
+void timer_set_engine_sound(void (*tick)(void))
+{
+    engine_sound = tick;
 }
 
 void timer_set_driving_isr(void (*isr)(void))
@@ -113,8 +120,9 @@ static void snd_fetch(void)
              * shipped data only uses shifts 0 and 3. */
             ax = (cl == 0) ? 0 : (cl >= 16 ? 0 : (u16)(ax >> cl));
             DSW(DS_note_cut) = ax;
-            if (drive_sound) spk_off();                          /* AMIGA */
-            else spk_note(DSW((u16)(DS_note_div + op * 2)));          /* divisor read at fetch time */
+            u16 note = (u16)(DS_note_div + op * 2);
+            if (drive_sound || (engine_sound && note == DS_note_div_engine)) spk_off();   /* AMIGA, ENH */
+            else spk_note(DSW(note));          /* divisor read at fetch time */
             return;
         }
 

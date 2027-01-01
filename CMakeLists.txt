@@ -40,10 +40,12 @@ if(WIN32)
         COMMAND_EXPAND_LISTS)
 endif()
 
-# The Jaguar XJ220's files (src/xj220.h) beside the program.
+# The files of the Jaguar XJ220 and the Opel GT (src/own_cars.h) beside the program.
 add_custom_command(TARGET testdrive-enhanced POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_CURRENT_SOURCE_DIR}/assets/xj220/pc $<TARGET_FILE_DIR:testdrive-enhanced>/assets/xj220/pc
-    COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_CURRENT_SOURCE_DIR}/assets/xj220/amiga $<TARGET_FILE_DIR:testdrive-enhanced>/assets/xj220/amiga)
+    COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_CURRENT_SOURCE_DIR}/assets/xj220/amiga $<TARGET_FILE_DIR:testdrive-enhanced>/assets/xj220/amiga
+    COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_CURRENT_SOURCE_DIR}/assets/opelgt/pc $<TARGET_FILE_DIR:testdrive-enhanced>/assets/opelgt/pc
+    COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_CURRENT_SOURCE_DIR}/assets/opelgt/amiga $<TARGET_FILE_DIR:testdrive-enhanced>/assets/opelgt/amiga)
 
 # The police cars of the European Challenge (src/enhanced/police.h) beside the program.
 add_custom_command(TARGET testdrive-enhanced POST_BUILD

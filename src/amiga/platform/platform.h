@@ -45,6 +45,7 @@ s16  joy_dir(void);                              /* 0x153EC */
 s16  rand16(void);                                /* 0x1530E */
 s16  quit_requested(void);                        /* 0x1544E: sticky Ctrl-C (D:1BDA) */
 void poll_input(void);                           /* 0x10462: P, M, S, D, O hot keys, Ctrl-R -> D:0346 */
+void poll_input_esc(bool on);                    /* ENH: Esc as Ctrl-R, for the car selection */
 void dos_Delay(u32 fiftieths);                   /* 0x175EA */
 
 /* The O-mode gear selection inside the VBL server calls drive_sim's gear_select 0x1EE76 and 0x20826; the drive

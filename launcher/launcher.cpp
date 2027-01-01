@@ -221,6 +221,7 @@ LauncherFrame::LauncherFrame()
     fullscreen_->SetValue(settings::GetInt(SECTION, "Fullscreen", 0) != 0);
     biosKeys_->SetValue(settings::GetInt(SECTION, "BiosKeys", 0) != 0);
     siren_->SetValue(settings::GetInt(SECTION, "Siren", 1) != 0);
+    gtSound_->SetValue(settings::GetInt(SECTION, "OpelGtSound", 1) != 0);
     pcVehicles_->SetValue(settings::GetInt(SECTION, "PcVehicles", 0) != 0);
     for (int i = 0; i < AMIGA_FEATURE_COUNT; ++i)
         features_[i]->SetValue(settings::GetInt(SECTION, AMIGA_FEATURES[i].setting, 1) != 0);
@@ -365,6 +366,10 @@ wxWindow* LauncherFrame::CreateOptionsPage(wxWindow* parent) {
     siren_->SetToolTip("The police car sounds its siren while it chases you, louder the closer it is. The original has "
                        "none, on the PC or the Amiga.");
 
+    gtSound_ = new wxCheckBox(page, wxID_ANY, "Opel GT: four-cylinder &engine sound");
+    gtSound_->SetToolTip("The Opel GT has an engine sound of its own, in the PC and the Amiga version. When off, it sounds "
+                         "like the game's own cars.");
+
     // A button for the high scores of every course, and one for all
     static const struct { const char *key, *name; } COURSES[] = {
         {"mountain", "Mountain Road"}, {"master", "Master Scenery"}, {"california", "California"},
@@ -387,6 +392,7 @@ wxWindow* LauncherFrame::CreateOptionsPage(wxWindow* parent) {
     auto* all = new wxBoxSizer(wxVERTICAL);  // one section, so no heading
     all->Add(biosKeys_, 0, wxLEFT | wxRIGHT | wxTOP, margin);
     all->Add(siren_, 0, wxLEFT | wxRIGHT | wxTOP, margin);
+    all->Add(gtSound_, 0, wxLEFT | wxRIGHT | wxTOP, margin);
     all->Add(scoresBox, 0, wxEXPAND | wxLEFT | wxRIGHT | wxTOP, margin);
     all->Add(CreatePageButtons(page, nullptr, "settings"), 0, wxEXPAND | wxALL, margin);
     page->SetSizer(all);
@@ -777,6 +783,7 @@ GameOptions LauncherFrame::Options() const {
     options.fullscreen = fullscreen_->GetValue();
     options.biosKeys = biosKeys_->GetValue();
     options.siren = siren_->GetValue();
+    options.gtSound = gtSound_->GetValue();
     options.resScale = look_.resScale;
     options.spriteMax = look_.spriteMax;
     options.frameRate = look_.frameRate;
@@ -814,6 +821,7 @@ void LauncherFrame::Save() {
     settings::SetInt(SECTION, "Fullscreen", fullscreen_->GetValue() ? 1 : 0);
     settings::SetInt(SECTION, "BiosKeys", biosKeys_->GetValue() ? 1 : 0);
     settings::SetInt(SECTION, "Siren", siren_->GetValue() ? 1 : 0);
+    settings::SetInt(SECTION, "OpelGtSound", gtSound_->GetValue() ? 1 : 0);
     settings::SetInt(SECTION, "PcVehicles", pcVehicles_->GetValue() ? 1 : 0);
     for (int i = 0; i < AMIGA_FEATURE_COUNT; ++i)
         settings::SetInt(SECTION, AMIGA_FEATURES[i].setting, features_[i]->GetValue() ? 1 : 0);

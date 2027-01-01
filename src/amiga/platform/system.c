@@ -43,6 +43,10 @@ s16 quit_requested(void)                                 /* 0x1544E */
 
 static u8 to_upper(u8 c) { return c > 0x60 && c <= 0x7A ? (u8)(c - 0x20) : c; }   /* 0x15D1C */
 
+static bool esc_aborts;
+
+void poll_input_esc(bool on) { esc_aborts = on; }
+
 /* 0x10462: one queued key. P pauses (drive only; the resume key is thrown away), M music, S sound, D gearbox
  * display and O gate shifting (drive only), Ctrl-R (converted key 0x12) sets D:0346. */
 void poll_input(void)
@@ -69,7 +73,7 @@ void poll_input(void)
         SETD8(D_gearbox_show, v);
     } else if (c == 'O' && D16(D_g_inGame)) {
         SETD16(D_gate_mode, D16(D_gate_mode) ? 0 : 1);
-    } else if (c == 0x12) {
+    } else if (c == 0x12 || (c == 0x1B && esc_aborts)) {
         SETD16(D_g_abortKey, 1);
     }
 }

@@ -8,6 +8,7 @@
 
 #include "../amiga_opts.h"
 #include "../course.h"
+#include "../enhanced/engine_sound.h"
 #include "../enhanced/enhanced.h"
 #include "../amiga/abridge.h"
 #include "../host.h"
@@ -114,13 +115,17 @@ static void drive_sound_tick(void)
 /* The start of a drive or of the next life; without the Amiga's samples the speaker keeps playing. */
 void flow_drive_sound_start(void)
 {
+    bool own = engine_voice_drive(flow_car_name(DSS(DS_g_selectedCar)));             /* ENH: the Opel GT's engine */
+    timer_set_engine_sound(own ? engine_voice_tick : NULL);
     if (!amiga.engine) return;
     int car = amiga_car_of_dos(DSS(DS_g_selectedCar));
-    if (amiga_drive_sound_start(car)) timer_set_drive_sound(drive_sound_tick);
+    if (amiga_drive_sound_start(car, own)) timer_set_drive_sound(drive_sound_tick);
 }
 
 void flow_drive_sound_stop(void)
 {
+    timer_set_engine_sound(NULL);                         /* ENH */
+    engine_voice_end();
     if (!amiga.engine) return;
     timer_set_drive_sound(NULL);
     amiga_drive_sound_stop();
@@ -151,14 +156,14 @@ int flow_amiga_intro(void)
     return r;
 }
 
-/* car_select's results: 0 chosen, -1 the timeout (attract mode, a car is picked), 1 Esc (back to DOS?). */
+/* car_select's results: 0 chosen, -1 the timeout (attract mode, a car is picked), 1 Esc. */
 int flow_amiga_car_select(void)
 {
     flow_song_play(DS_g_songCarSel);
     int r = amiga_car_select(DSW(DS_demo_mode) != 0);
     flow_song_stop();
     kbd_flush();
-    if (r == -2) return 1;                                /* Ctrl-R: the Amiga goes back to the title */
+    if (r == -2) return 1;                                /* Esc, or the Amiga's Ctrl-R */
     int car = r >= 0 ? dos_car_of(r) : -1;
     if (car < 0) {                                        /* attract mode, or a car the DOS game hasn't */
         car = DSS(DS_g_numCars) > 0 ? crt_rand() % DSS(DS_g_numCars) : 0;

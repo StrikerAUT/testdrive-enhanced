@@ -14,4 +14,6 @@ enum { POLICE_US, POLICE_NL, POLICE_DE, POLICE_CH, POLICE_IT, POLICE_FR, POLICE_
  * the country, POLICE_US if there are none. */
 int  police_stage_begin(void);
 int  police_country(void);
+/* The policeman at the roadside in this country's uniform (tools/make_police_officers.py), OFFICER_PICS of scenery.h. */
+const AmigaImage *police_officer(int i);
 const AmigaImage *police_picture(int i);   /* 0..POLICE_PICS - 1; NULL with POLICE_US */

@@ -2304,15 +2304,31 @@ static void collect_objects(void)
 
     /* police car ahead */
     u8 cs = DSB(DS_r_cop_state);
-    if (cs != 0 && cs != 7) {
+    bool parked = scene_block.pos && cs == 0;              /* ENH: Test Drive II's road block (sim.c) */
+    u16 cop_pos = parked ? scene_block.pos : DSW(DS_r_cop_pos);
+    if (scene_block.officer && (parked || cs != 7)) {
+        static const double NEARER = 1.0, US_DETAIL = 97 / 92.0;      /* units; Test Drive II's police car is 97 wide */
+        double t = (s16)(u16)(scene_block.pos - base_pos) + subpos / 90.0 - view_ahead - NEARER, X, Y, Z;
+        bool own = police_country() != POLICE_US;
+        int i = scene_block.steps / 4 % OFFICER_PICS;
+        const AmigaImage *im = own ? police_officer(i) : scenery_officer(i);
+        if (im && t >= 0.4 && sample_road(t, &X, &Y, &Z)) {
+            item_light = object_light(scene_block.pos);
+            double ka = traffic_k(Z, TRAFFIC_TOP), y = screen_y(Y, Z);
+            add_image(im, 1, 3, screen_x(X + sim_block_x(scene_block.pos) - 4, Z), y - ka, ka / (own ? POLICE_DETAIL : US_DETAIL), Z, y);
+        }
+    }
+    if (parked || (cs != 0 && cs != 7)) {
         /* cop_sub counts down within the unit like the player's sub_unit (sim.c: cop_adv), so the
          * sub-unit term has the same sign as the traffic cars' above */
-        double t = (s16)(u16)(DSW(DS_r_cop_pos) - base_pos) + (subpos - DSS(DS_r_cop_sub)) / 90.0
-                   + track_ahead(&trk_cop) - view_ahead;
+        double t = (s16)(u16)(cop_pos - base_pos) + (subpos - (parked ? 0 : DSS(DS_r_cop_sub))) / 90.0
+                   + (parked ? 0 : track_ahead(&trk_cop)) - view_ahead;
         double X, Y, Z;
         if (t >= 0.4 && sample_road(t, &X, &Y, &Z)) {
-            item_light = object_light(DSW(DS_r_cop_pos));
-            double Xc = X + ROAD_HW / 2 - DSS(DS_r_cop_lane) * ROAD_HW / 16.0;
+            item_light = object_light(cop_pos);
+            double lane = ROAD_HW / 2 - (parked ? 0 : DSS(DS_r_cop_lane)) * ROAD_HW / 16.0;
+            if (scene_block.pos) lane += (sim_block_x(scene_block.pos) - lane) * scene_block.side;
+            double Xc = X + lane;
             u8 ts = traffic_scale(Z);
             u16 e = (u16)(0x132B + ts);
             double k = traffic_k(Z, ts);
@@ -3466,7 +3482,7 @@ static void crash_clear(void)
 /* The car's number for hood_make: CARS.TXT's order can be changed, so by the name. */
 static int hood_car(void)
 {
-    static const char FIRST[] = "clprvx";                  /* counta, lotus, p911t, rossa, vette, xj220 */
+    static const char FIRST[] = "clprvxo";                 /* counta, lotus, p911t, rossa, vette, xj220, opelgt */
     const char *n = flow_car_name(DSS(DS_g_selectedCar));
     if (td2_car_index(n) >= 0) return TD2_HOOD + td2_car_index(n);
     const char *p = *n ? strchr(FIRST, *n | 0x20) : NULL;
@@ -3476,7 +3492,7 @@ static int hood_car(void)
 u32 enh_car_colour(int shade) { return hood_colour(hood_car(), amiga_dash_active(), shade); }
 
 /* Where the Amiga's dashboards begin beside the steering wheel (the EGA ones all at the window's edge). */
-static const u8 AMIGA_DASH_ROW[6] = { 112, 111, 115, 111, 108, 110 };
+static const u8 AMIGA_DASH_ROW[7] = { 112, 111, 115, 111, 108, 110, 111 };
 
 void enh_stage_begin(void)
 {

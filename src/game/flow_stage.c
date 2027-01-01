@@ -10,7 +10,7 @@
 #include "../crash_sound.h"
 #include "../gamefile.h"
 #include "../td2_cars.h"
-#include "../xj220.h"
+#include "../own_cars.h"
 #include "../keybind.h"
 #include "sim_amiga.h"
 #include "../enhanced/enhanced.h"
@@ -141,6 +141,26 @@ s32 stage_score(void)
     return (factor * 1000000) / t + bonus;                /* _aNlmul(factor, 0xF4240), _aNldiv */
 }
 
+/* ENH: the station's picture is black where the original's cars stand (x 64 to 279, rows 117 to 161), and one sees through
+ * the Opel GT's windows and beneath it: the wall goes on from above there, the ground from the right. */
+static void fill_station(FarPtr bg)
+{
+    FarPtr page = flow_page_desc();
+    gfx_set_clip(page, 8, 0x28, 117, 125);
+    gfx_select_target(page);                              /* takes the clip over */
+    blit_copy_clip_raw(bg, 0, 8);
+    gfx_set_clip(page, 29, 0x28, 117, 125);               /* but not beside the windows: a picture cut on the left is not */
+    gfx_select_target(page);                              /* cut on the right as well */
+    blit_copy_clip_raw(bg, 0, 0);
+    for (int x = 240; x > 40; x -= 40) {
+        gfx_set_clip(page, (s16)(x < 64 ? 8 : x / 8), (s16)(x / 8 + 5), 142, 162);
+        gfx_select_target(page);
+        blit_copy_clip_raw(bg, (s16)(x - 280), 0);
+    }
+    gfx_set_clip(page, 0, 0x28, 0, 200);
+    gfx_select_target(page);
+}
+
 /* 0x1993 stage_results — game_flow.md §4 (verified) */
 void stage_results(s32 score)
 {   FarPtr scr = gfx_screen_desc();
@@ -169,8 +189,9 @@ void stage_results(s32 score)
     enh_keep_off();
     gfx_select_target(flow_page_desc());
     blit_copy_own(bg);
+    if (own_car_index(flow_car_name(DSS(DS_g_selectedCar))) == OWN_OPEL_GT) fill_station(bg);
     blit_copy_own(sign);
-    if (xj220_is(flow_car_name(DSS(DS_g_selectedCar))) || td2_car_index(flow_car_name(DSS(DS_g_selectedCar))) >= 0) {
+    if (own_car_index(flow_car_name(DSS(DS_g_selectedCar))) >= 0 || td2_car_index(flow_car_name(DSS(DS_g_selectedCar))) >= 0) {
         char gmsk[5] = "gmsk";                            /* ENH: not a copy with the station's own pixels */
         blit_and_own(res_find(sb, gmsk));
         blit_or_own(gcar);

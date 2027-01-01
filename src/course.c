@@ -443,9 +443,18 @@ static void translate_objects(const u8 *img, int finish, int stage)
         place(u, finish, SIGN[o]);
         if ((o >= 2 && o <= 4) || o > 7) place(u + 1, finish, SIGN[o] | 0x80);     /* these stand on both sides */
     }
+    /* In Europe every country shows its police at the roadside: on a stage without a road block one of its traps is one. */
+    int traps = 0, blocks = 0, block = -1;
+    for (int pass = 0; pass < 2; pass++)
+        for (int u = 0, n = traps / 2; u < finish - 100; u++) {
+            u8 o = img[T_RECORDS + (img[T_STREAM + u] & 0x7F) * 4 + 3];
+            if (!pass) { traps += o == 0x15; blocks += o == 0x16; }
+            else if (o == 0x15 && !blocks && course_euro_logs() && n-- == 0) block = u;
+        }
     for (int u = 0; u < finish - 100; u++) {
         u8 o = img[T_RECORDS + (img[T_STREAM + u] & 0x7F) * 4 + 3];
-        if (o == 0x15 || o == 0x16) place(u, finish, 1);   /* police, a road block: a radar trap */
+        if (o == 0x15 && u != block) place(u, finish, 1);  /* police: a radar trap */
+        if (o == 0x16 || u == block) place(u, finish, OBJECT_ROAD_BLOCK);
         /* rocks, oil, gravel, holes; those of the left lane (odd) would lie where this game has none */
         if (o >= 0x0D && o <= 0x14 && !(o & 1)) place(u, finish, (u8)(0x20 | (o - 0x0D) / 2 | (u * 7 & 3) << 6));
     }
@@ -542,18 +551,28 @@ static void translate_shore(const u8 *img, int finish)
     }
 }
 
-/* A sign or a tree near the sea stands on dry land: the coast goes round it. */
+/* The land is at least `need` wide for `flat` units before and after u, and runs out from there. */
+static void wide_shore(int u, int flat, double need, int finish)
+{
+    for (int k = SDL_max(u - flat - 24, 0); k <= u + flat + 24 && k < finish; k++) {
+        double w = 0.1 + (need - 0.1) * (0.5 + 0.5 * cos(SDL_max(abs(k - u) - flat, 0) * SDL_PI_D / 25));
+        if (shore[k] < w) shore[k] = (float)w;
+    }
+}
+
+/* A sign or a tree near the sea stands on dry land: the coast goes round it. So do the police at a road block, whose car
+ * reaches 0.25 beyond the shoulder. */
+#define BLOCK_LAND 1.0
 static void dry_places(int finish)
 {
     for (int u = 0; u < finish; u++) {
         const Scenery *s = shore[u] < NO_SEA ? scenery_at((u16)(DS_TD2_ROAD + 1 + PREFIX + u)) : NULL;
         if (!s || s->dir < 0) continue;
         double need = 1.25 * (s->out + s->img->w * s->size / 2);          /* the drawn coast winds by a fifth */
-        for (int k = SDL_max(u - 24, 0); k <= u + 24 && k < finish; k++) {
-            double w = 0.1 + (need - 0.1) * (0.5 + 0.5 * cos((k - u) * SDL_PI_D / 25));
-            if (shore[k] < w) shore[k] = (float)w;
-        }
+        wide_shore(u, 0, need, finish);
     }
+    for (int u = 0; u < finish - ROAD_BLOCK_AHEAD; u++)
+        if (object[u] == OBJECT_ROAD_BLOCK && shore[u + ROAD_BLOCK_AHEAD] < NO_SEA) wide_shore(u + ROAD_BLOCK_AHEAD, 8, BLOCK_LAND, finish);
 }
 
 /* The flags of a record switch the sides of the road on and off: 02/10 barriers, 04/20 drops, 08/40 cliffs on the
@@ -627,8 +646,8 @@ void course_stage_begin(int stage)
             translate_shore(img, units);
             translated = true;
             scenery_stage_begin(selected, stage, img, units, finish_unit, DS_TD2_ROAD + 1 + PREFIX);
-            dry_places(units);
             translate_objects(img, finish_unit, stage);          /* the cars go by the pictures there are */
+            dry_places(units);
             SDL_free(img);
             return;
         }

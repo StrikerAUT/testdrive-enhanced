@@ -55,6 +55,7 @@ struct GameOptions {
     bool fullscreen = false;  // --fullscreen
     bool biosKeys = false;  // --bios-keys
     bool siren = true;      // else --no-siren
+    bool gtSound = true;    // else --no-gt-sound
     int resScale = 4;       // --res-scale: the picture is 320x200 times this
     bool spriteMax = true;  // --sprite-detail max (else auto)
     int frameRate = 60;     // --frame-rate: frames a second while driving (0 = as fast as possible)

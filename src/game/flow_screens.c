@@ -8,7 +8,7 @@
 #include "../platform/res.h"
 #include "../platform/timer.h"
 #include "../td2_cars.h"
-#include "../xj220.h"
+#include "../own_cars.h"
 
 /* 0x098C car_select — game_flow.md §4 (verified) */
 int car_select(void)
@@ -159,15 +159,20 @@ void showroom_drive_away(int idx)
     FarPtr pg = flow_page_sprite();
     s16 done = 0, moving = 0, dist = 0, vel = 0, wf = 0;
     FarPtr scr = gfx_screen_desc();
-    bool greets = xj220_is(flow_car_name(idx));
+    const char *name = flow_car_name(idx);
+    bool own = own_car_index(name) >= 0;
     int td2 = td2_car_index(flow_car_name(idx));         /* ENH: a car of Test Drive II, in front of its blue */
     int stay = td2 < 0 ? 0 : td2_car_ticks(td2);
+    bool turning = own_car_index(name) == OWN_OPEL_GT;   /* ENH: its wheels turn by a picture at every step */
+    int turn = 0;
     s16 shown = 0;                                       /* ENH: how far the car on the screen has gone */
     while (!done) {
         gfx_select_target(flow_page_desc());
         if (moving == 1) {
             s16 fi = (s16)(((dist + 4) / 5) % 3);        /* quirk: % 3 here (the intro uses % 5) */
-            if (dist % 3 < nrrm) blit_copy_own(rrm[dist % 3]);   /* PORT: bounds guard */
+            s16 ri = (s16)(dist % 3);
+            if (turning) { ri = fi = (s16)(turn % 3); turn += vel >= 16; }
+            if (ri < nrrm) blit_copy_own(rrm[ri]);       /* PORT: bounds guard */
             if (fi < nfrm) blit_copy_own(frm[fi]);
             dist = (s16)(dist + (vel >> 4));
             vel = (s16)(vel + 10);
@@ -178,14 +183,14 @@ void showroom_drive_away(int idx)
             if (wf < nwnd) blit_copy_clip_own(wnd[wf]); /* PORT: bounds guard */
             set_deadline(0x1E);                          /* overrides the 6 above */
             if (stay) set_deadline((u16)stay);
-            if (greets && xj220_greeting_ms(wf)) set_deadline((u16)(xj220_greeting_ms(wf) / 10));   /* ENH */
+            if (own_car_picture_ms(name, wf)) set_deadline((u16)(own_car_picture_ms(name, wf) / 10));   /* ENH */
             wf++;
             if (start_frame <= wf) moving = 1;
         }
         gfx_set_clip(scr, 0, 0x28, 0, 0x58);
         gfx_select_target(scr);
         blit_copy_clip_raw(pg, (s16)(0 - dist), 0);
-        if ((greets || td2 >= 0) && dist > shown) {                    /* ENH: the long car has little black behind it to wipe its trail */
+        if ((own || td2 >= 0) && dist > shown) {                    /* ENH: the long car has little black behind it to wipe its trail */
             gfx_fill_rect((s16)(0x140 - dist), 0, (s16)(dist - shown), 0x58, td2 >= 0 ? 1 : 0);
             shown = dist;
         }

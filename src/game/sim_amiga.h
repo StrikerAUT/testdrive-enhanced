@@ -27,6 +27,8 @@ void sim_amiga_cop_begin(void);
 u16  sim_amiga_cop_art(void);
 u16  sim_amiga_trap_speed(u16 dos_trap);
 u16  sim_amiga_cop_speed(void);
+/* ENH: the fastest a police car gets after the car driven (mph): the Opel GT leaves it behind at its top speed. */
+u16  sim_cop_most(void);
 /* The speed the radar measured (both versions): first at the moment the trap goes off. */
 void sim_radar_measure(bool first);
 u16  sim_radar_mph(void);

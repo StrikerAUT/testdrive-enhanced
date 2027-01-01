@@ -111,18 +111,19 @@ for pair in pictures:
         out += ["        {"] + [f'            "{"".join(row)}",' for row in p] + ["        },"]
     out.append("    },")
 out.append("};")
-Path(sys.argv[1]).write_text("\n".join(out) + "\n", newline="\n")
+if __name__ == "__main__":
+    Path(sys.argv[1]).write_text("\n".join(out) + "\n", newline="\n")
 
-if len(sys.argv) > 2:
-    from PIL import Image
-    EGA = [0x000000, 0x0000AA, 0x00AA00, 0x00AAAA, 0xAA0000, 0xAA00AA, 0xAA5500, 0xAAAAAA,
-           0x555555, 0x5555FF, 0x55FF55, 0x55FFFF, 0xFF5555, 0xFF55FF, 0xFFFF55, 0xFFFFFF]
-    sheet = Image.new("RGB", (4 * W + 12, 6 * H + 16), (111, 130, 111))
-    for k, (stands, ega) in enumerate(((0, 0), (0, 1), (1, 0))):
-        for b in range(2):
-            for y, row in enumerate(pictures[stands][b]):
-                for x, c in enumerate(row):
-                    if c != ".":
-                        v = EGA[COLOUR[c][1 + (x + y) % 2]] if ega else COLOUR[c][0]
-                        sheet.putpixel((4 + b * (2 * W + 4) + x, 4 + k * (2 * H + 4) + y), (v >> 16, v >> 8 & 255, v & 255))
-    sheet.resize((sheet.width * 4, sheet.height * 9 // 2), 0).save(sys.argv[2])
+    if len(sys.argv) > 2:
+        from PIL import Image
+        EGA = [0x000000, 0x0000AA, 0x00AA00, 0x00AAAA, 0xAA0000, 0xAA00AA, 0xAA5500, 0xAAAAAA,
+               0x555555, 0x5555FF, 0x55FF55, 0x55FFFF, 0xFF5555, 0xFF55FF, 0xFFFF55, 0xFFFFFF]
+        sheet = Image.new("RGB", (4 * W + 12, 6 * H + 16), (111, 130, 111))
+        for k, (stands, ega) in enumerate(((0, 0), (0, 1), (1, 0))):
+            for b in range(2):
+                for y, row in enumerate(pictures[stands][b]):
+                    for x, c in enumerate(row):
+                        if c != ".":
+                            v = EGA[COLOUR[c][1 + (x + y) % 2]] if ega else COLOUR[c][0]
+                            sheet.putpixel((4 + b * (2 * W + 4) + x, 4 + k * (2 * H + 4) + y), (v >> 16, v >> 8 & 255, v & 255))
+        sheet.resize((sheet.width * 4, sheet.height * 9 // 2), 0).save(sys.argv[2])

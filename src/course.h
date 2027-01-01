@@ -11,6 +11,8 @@ enum { COURSE_MOUNTAIN, COURSE_MASTER, COURSE_CALIFORNIA, COURSE_EUROPE, COURSE_
 #define COURSE_LEVELS 12
 extern int course_level;
 extern const char *course_td2_dir;         /* --td2-dir; NULL: the folder "Game TD2" */
+#define ROAD_BLOCK_AHEAD  60
+#define OBJECT_ROAD_BLOCK 0x17             /* course_object: so many units further the police stand (sim.c); not one of the game's own */
 u8 *course_td2_file(const char *file, size_t *size);         /* a file of that folder, unpacked (SDL_free it), or NULL */
 u8 *course_td2_raw(const char *file, size_t *size);          /* the same as it is */
 

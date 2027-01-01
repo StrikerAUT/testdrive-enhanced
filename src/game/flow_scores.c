@@ -7,7 +7,7 @@
 #include "../host.h"
 #include "../course.h"
 #include "../td2_cars.h"
-#include "../xj220.h"
+#include "../own_cars.h"
 #include "../platform/gfx.h"
 #include "../platform/input.h"
 #include "../platform/res.h"
@@ -118,7 +118,7 @@ void scores_enter_name(s32 score, int car, char *names, s32 *scores, char *cars)
     /* "llogo.pes"; ENH: an added car's own archive */
     char own[24];
     snprintf(own, sizeof own, "%.12sll.pes", flow_car_name(car));
-    bool added = xj220_is(flow_car_name(car)) || td2_car_index(flow_car_name(car)) >= 0;
+    bool added = own_car_index(flow_car_name(car)) >= 0 || td2_car_index(flow_car_name(car)) >= 0;
     FarPtr ll = load_archive(added ? own : DSTR(0x2EA), 2000);
     blit_copy_own(res_find(ll, flow_car_name(car)));      /* 4-char match "coun", "lotu", ... */
     gfx_set_text_colours(3, 0);
@@ -181,10 +181,13 @@ int scores_show(char *names, s32 *scores, char *cars)
     int i;
     for (i = 0; i < 4; i++) {
         char *car = cars + i * 20;
-        if (xj220_is(car)) {                              /* ENH: its own archive, none without its files */
-            if (xj220_available()) {
-                char key[5] = "xj22";
-                blit_copy_hot(res_find(load_archive("xj220sl.pes", 2000), key), 0x22, (s16)(i * 0x23 + 0x14));
+        if (own_car_index(car) >= 0) {                    /* ENH: its own archive, none without its files */
+            int k = own_car_index(car);
+            if (own_car_available(k)) {
+                char key[5], file[24];
+                snprintf(key, sizeof key, "%.4s", own_car_name(k));
+                snprintf(file, sizeof file, "%ssl.pes", own_car_name(k));
+                blit_copy_hot(res_find(load_archive(file, 2000), key), 0x22, (s16)(i * 0x23 + 0x14));
             }
         } else if (td2_car_index(car) >= 0) {
             int k = td2_car_index(car);

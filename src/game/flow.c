@@ -8,7 +8,7 @@
 #include "../course.h"
 #include "../gamefile.h"
 #include "../td2_cars.h"
-#include "../xj220.h"
+#include "../own_cars.h"
 #include "../enhanced/enh_title.h"
 #include "../platform/gfx.h"
 #include "../platform/input.h"
@@ -202,13 +202,17 @@ decide:
         if (need == 0xFFFF) goto dos;
     }
     if (need != 0) {
+        bool chosen = false;
+    courses:
         if (DSW(DS_demo_mode) == 0) {                    /* ENH: the course first */
+            chosen = true;
             r = course_menu();
             if (r == 1) goto dos;
-            if (r == -1) DSW(DS_demo_mode) = 1;
+            if (r == -1) { DSW(DS_demo_mode) = 1; chosen = false; }
         }
         load_cars_txt();                                 /* called with a dummy argument 1 */
         r = amiga.menu ? flow_amiga_car_select() : car_select();   /* AMIGA: the Amiga showroom */
+        if (r == 1 && chosen) goto courses;              /* ENH: Esc goes back to the choice of the course */
         if (r == 1) goto dos;
         DSW(DS_demo_mode) = (r == -1) ? 1 : 0;
     }
@@ -231,11 +235,11 @@ dos:
 }
 
 /* ENH: the names of all cars: the original's table has room for ten. */
-static char *file_names[10 + 1 + TD2_CARS];
+static char *file_names[10 + ADDED_CARS];
 
 static char *own_name(const char *name)
 {
-    static char text[1 + TD2_CARS][12];
+    static char text[ADDED_CARS][12];
     static int n;
     for (int i = 0; i < n; i++) if (!strcmp(text[i], name)) return text[i];
     snprintf(text[n], sizeof text[n], "%s", name);
@@ -265,16 +269,19 @@ void load_cars_txt(void)
         DSB(DS_g_carNameBuf + off - 1) = 0;              /* kill '\n' (or the last char) */
     } while (DSS(DS_g_numCars) < 10);
     flow_text_close(&f);
-    /* ENH: the Jaguar XJ220 at the end, unless CARS.TXT names it itself, and the cars of Test Drive II */
+    /* ENH: at the end the added cars, unless CARS.TXT names them itself */
     u16 n = DSW(DS_g_numCars);
-    bool listed = !xj220_available();
+    bool listed[OWN_CARS] = { false };
     for (int i = 0; i < n; i++) {
-        listed |= xj220_is(flow_car_name(i));
+        int c = own_car_index(flow_car_name(i));
+        if (c >= 0) listed[c] = true;
         file_names[i] = flow_car_name(i);
     }
-    if (!listed) file_names[n++] = own_name(XJ220_NAME);
-    for (int k = 0; k < TD2_CARS; k++)
-        if (td2_car_available(k)) file_names[n++] = own_name(td2_car_name(k));
+    for (int i = 0; i < ADDED_CARS; i++) {
+        const char *name = added_car_name(i);
+        int c = name ? own_car_index(name) : -1;
+        if (name && !(c >= 0 && listed[c])) file_names[n++] = own_name(name);
+    }
     DSW(DS_g_numCars) = n;
 }
 

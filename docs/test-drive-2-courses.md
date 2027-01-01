@@ -84,8 +84,13 @@ Amiga's colours, in the PC version all are in the 16 colours of the EGA, unless 
 ## Police
 
 Each stage of the European Challenge has the police of its country, with blue lights, brake lights and a siren in the style
-of the late 1980s. The German car is the police of North Germany as well. Every stage of Europe has at least one radar
-trap. Elsewhere it is Test Drive's own patrol car.
+of the late 1980s. The German car is the police of North Germany as well. Elsewhere it is
+Test Drive's own patrol car.
+
+Every stage of Europe and North Germany has at least one road block, as some stages of the other courses have: a policeman
+stands before his car at the edge of the road and waves you there. Above 50 mph he means you: brake below 30 and you get
+your ticket, drive past and the police come after you. The European ones wear roughly the uniform of their country, drawn by
+`tools/make_police_officers.py`; the American one is read from your own copy.
 
 | | |
 |---|---|

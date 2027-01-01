@@ -16,6 +16,13 @@ void stage_init_road_ptr(void);         /* 0x1F4E */
 void wait_fire_button(void);            /* 0x1F7B */
 void reset_car_state(void);             /* 0x1F93 */
 void snapshot_sim_state(void);          /* 0x2013 */
+/* ENH: the police car that stands at the edge of the road with a policeman before it, as in Test Drive II (sim.c):
+ * pos 0: none; steps: since it came in sight; side: 1 at the edge, less on its way into the lane; officer: he has not got in yet. */
+typedef struct { u16 pos; float side; bool officer; u16 steps; } RoadBlock;
+extern RoadBlock sim_block, scene_block;    /* the snapshot's copy */
+void sim_block_clear(void);
+/* Its middle, right of the road's in the renderer's units (67.5 are half a road). */
+double sim_block_x(u16 pos);
 extern u32 sim_car_id[10], scene_car_id[10];   /* ENH: which car is in the traffic slot; the snapshot's copy */
 void project_road_main(void);           /* 0x2054 */
 void project_road_mirror(void);         /* 0x2478 */

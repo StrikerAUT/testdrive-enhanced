@@ -351,7 +351,7 @@ DRIVER_X = 132
 # V for victory: two fingers, the others folded under the thumb, and the cuff. (Dark dots there would make it a rabbit.)
 HAND = ["..S...S", "..SS.SS", "...S.S.", "..SSSS.", ".SSsss.", ".SSSSS.", "..SSSs.", "..TTTt.", ".TTTTt."]
 # The window's pictures: pixels rolled down, and how far the hand is below its place (None: at the wheel). The hand goes
-# up once and stays there; xj220_greeting_ms() in src/xj220.c has the times from picture 9 on.
+# up once and stays there; own_car_picture_ms() in src/own_cars.c has the times from picture 9 on.
 WINDOW = [(s, None) for s in (0, 1, 2, 4, 5, 7, 8, 10, 12)] + [(12, h) for h in (4, 2, 0, 0, 0)]
 
 

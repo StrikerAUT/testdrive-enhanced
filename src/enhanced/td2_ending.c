@@ -29,7 +29,7 @@
 #include "../platform/res.h"
 #include "../scenery.h"
 #include "../td2_cars.h"
-#include "../xj220.h"
+#include "../own_cars.h"
 
 #define W 320
 #define H 200
@@ -278,7 +278,7 @@ static void pc_car(const char *name)
     grab(bare);
     snprintf(file, sizeof file, "%ssb.pes", name);
     FarPtr sb = load_archive(file, 0x109A);
-    if (xj220_is(name) || td2_car_index(name) >= 0) {      /* their masks say it: what looks the same on black and on white */
+    if (own_car_index(name) >= 0 || td2_car_index(name) >= 0) {      /* their masks say it: what looks the same on black and on white */
         for (int k = 0; k < 2; k++) {
             gfx_clear_screen(k ? 15 : 0);
             blit_and_own(res_find(sb, gmsk));
@@ -339,7 +339,7 @@ static bool amiga_car(int number)
 {
     const char *file = amiga_car_file(number);
     char name[48];
-    bool added = xj220_is(file) || td2_car_index(file) >= 0, back[32] = { added };
+    bool added = own_car_index(file) >= 0 || td2_car_index(file) >= 0, back[32] = { added };
     SDL_snprintf(name, sizeof name, added ? "%sGasCar" : "%s.ST", file);
     const AmigaPicture *p = amiga_picture(name);
     if (!p || p->w != W || p->h != H) return false;

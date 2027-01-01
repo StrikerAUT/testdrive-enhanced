@@ -7,7 +7,7 @@
 #include <string.h>
 
 #include "keybind.h"
-#include "xj220.h"
+#include "own_cars.h"
 
 #define AUDIO_RATE 44100
 #define AUDIO_AMPLITUDE 5000
@@ -621,7 +621,7 @@ char *host_game_path(const char *name, bool create)
     if (found) { SDL_free(direct); return found; }
     if (create) return direct;
     SDL_free(direct);
-    return xj220_path(name);                              /* ENH: the car shipped with the program */
+    return own_car_path(name);                            /* ENH: a car shipped with the program */
 }
 
 void host_free(void *p)

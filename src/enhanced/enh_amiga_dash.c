@@ -22,7 +22,8 @@
 #include "../symbols.h"
 #include "../game/flow.h"
 #include "../td2_cars.h"
-#include "../xj220.h"
+#include "../own_cars.h"
+#include "enh_hood.h"
 
 #ifndef M_PI
 #define M_PI 3.14159265358979323846
@@ -82,7 +83,7 @@ bool amiga_dash_begin(void)
     const char *file = car_file();
     if (!file) return false;
     td2 = td2_car_index(file);
-    dial_start = xj220_is(file) || td2 >= 0 ? 0 : 10;
+    dial_start = own_car_index(file) >= 0 || td2 >= 0 ? 0 : 10;
     char path[64], shp[64], name[5];
     snprintf(path, sizeof path, "%sDash", file);
     snprintf(shp, sizeof shp, "%sDash.Shp", file);
@@ -232,29 +233,31 @@ static const EdgePt EDGE[][EDGE_PTS] = {
       { 114, 102 }, { 140, 102 }, { 148, 104 }, { 158, 106 }, { 166, 108 }, { 183, 108 }, { 184, 107 } },
     /* 5 XJ220 */
     { { 0, 110 } },
-    /* 6 Ferrari F40 */
+    /* 6 Opel GT */
+    { { 0, 111 } },
+    /* 7 Ferrari F40 */
     { { 0, 117 }, { 36, 117 }, { 38, 115 }, { 46, 112 }, { 54, 110 }, { 62, 109 }, { 72, 108 }, { 140, 108 }, { 150, 109 },
       { 158, 110 }, { 166, 112 }, { 172, 114 }, { 178, 117 } },
-    /* 7 Corvette ZR-1 */
+    /* 8 Corvette ZR-1 */
     { { 0, 114 }, { 4, 113 }, { 10, 112 }, { 14, 111 }, { 24, 110 }, { 28, 109 }, { 40, 108 }, { 50, 107 } },
-    /* 8 Camaro */
+    /* 9 Camaro */
     { { 0, 114 } },
-    /* 9 Dodge Charger Daytona */
+    /* 10 Dodge Charger Daytona */
     { { 0, 116 } },
-    /* 10 Pontiac GTO */
+    /* 11 Pontiac GTO */
     { { 0, 116 }, { 92, 116 }, { 100, 113 }, { 110, 111 }, { 142, 111 }, { 152, 113 }, { 162, 115 }, { 168, 116 } },
-    /* 11 Shelby GT500 */
+    /* 12 Shelby GT500 */
     { { 0, 117 }, { 96, 116 }, { 104, 114 }, { 114, 113 }, { 124, 112 }, { 150, 112 }, { 160, 113 }, { 170, 115 }, { 178, 117 } },
-    /* 12 Corvette Stingray */
+    /* 13 Corvette Stingray */
     { { 0, 116 }, { 38, 115 }, { 48, 114 }, { 56, 113 }, { 66, 112 }, { 78, 111 }, { 96, 110 }, { 160, 110 }, { 174, 111 },
       { 186, 112 }, { 194, 113 }, { 204, 114 }, { 212, 115 }, { 220, 116 } },
 };
-/* which of them each car has: the six of Test Drive, then those of Test Drive II in the order of td2_cars.c */
-static const u8 EDGE_OF[6 + TD2_CARS] = { 0, 1, 2, 3, 4, 5, 6, 2, 7, 3, 0, 1, 2, 8, 9, 10, 11, 12 };
+/* which of them each car has: the five of Test Drive, the XJ220, the Opel GT, then those of Test Drive II in the order of td2_cars.c */
+static const u8 EDGE_OF[TD2_HOOD + TD2_CARS] = { 0, 1, 2, 3, 4, 5, 6, 7, 2, 8, 3, 0, 1, 2, 9, 10, 11, 12, 13 };
 
 static int dash_edge(int car, int x)
 {
-    const EdgePt *p = EDGE[car >= 0 && car < 6 + TD2_CARS ? EDGE_OF[car] : 0];
+    const EdgePt *p = EDGE[car >= 0 && car < TD2_HOOD + TD2_CARS ? EDGE_OF[car] : 0];
     int i = 0;
     while (i < EDGE_PTS - 1 && p[i + 1].x && x >= p[i + 1].x) i++;
     if (i == EDGE_PTS - 1 || !p[i + 1].x) return p[i].row;
